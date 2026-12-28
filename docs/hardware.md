@@ -127,8 +127,8 @@ The simulated chip is based on HMD's code, so it cannot show where the real chip
 behaves differently.
 
 The driver needs `focaltech/ft8719-nokia-daredevil.bin`, which
-`tools/get-touch-firmware.py` extracts from HMD's source. It is version 0x09,
-identical to the one inside the LineageOS 21 kernel.
+`pmaports/firmware-nokia-daredevil` installs. It is version 0x09, identical to
+the one inside the LineageOS 21 kernel.
 
 **Himax HX83112A (HLT panel):** no driver yet. Mainline's `himax_hx83112b`
 supports this chip, but only over I2C and without loading firmware.

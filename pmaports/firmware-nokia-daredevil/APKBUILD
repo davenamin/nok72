@@ -1,0 +1,19 @@
+maintainer="nok72 developers <nok72@example.invalid>"
+pkgname=firmware-nokia-daredevil
+pkgver=1
+pkgrel=0
+pkgdesc="Firmware for the HMD Global Nokia 7.2"
+url="https://github.com/HMD-OSS-Archive/android_kernel_nokia_7.2"
+arch="aarch64"
+license="proprietary"
+options="!strip !check !archcheck !spdx !tracedeps pmb:cross-native"
+source="ft8719-nokia-daredevil.bin"
+
+package() {
+	install -Dm644 "$srcdir"/ft8719-nokia-daredevil.bin \
+		-t "$pkgdir"/usr/lib/firmware/focaltech/
+}
+
+sha512sums="
+cb75711dc30fa60a1bc72c13146bcf5f9fbc3704b4065477cf72496d5d1522cf04267cfcf48ff78ae5b9f67fac9cdbf1d507ea7793fa020b409923edb1157067  ft8719-nokia-daredevil.bin
+"

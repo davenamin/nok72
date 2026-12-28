@@ -16,10 +16,14 @@ there is unknown.
 | `kernel/0001-*.patch` | The same file as a patch for `sdm660-mainline/linux` v7.2.15 |
 | `kernel/0002-*.patch` | The SPI bus that the touch controller uses |
 | `kernel/0003-*.patch` | Driver for the FocalTech touch controller |
-| `tools/get-touch-firmware.py` | Fetches the firmware that driver needs |
+| `tools/get-touch-firmware.py` | Extracts the touch firmware from HMD's source again |
 | `pmaports/device-nokia-daredevil/` | Nura device package |
-| `tools/install-overlay.sh` | Adds the patches and package to a pmaports checkout |
+| `pmaports/firmware-nokia-daredevil/` | Touch firmware package |
+| `tools/install-overlay.sh` | Adds the patches and packages to a pmaports checkout |
 | `tools/build-dtb.sh` | Compiles the device tree on its own (the kernel tree needs patch 0002) |
+| `tools/backup-partitions.py` | Copies the phone's partitions to a computer |
+| `tools/make-debug-image.py` | Makes a boot image that stops at a shell |
+| `docs/backup.md` | How to back up the phone |
 | `docs/hardware.md` | What the phone contains, and where each fact came from |
 
 ## What the first draft covers
@@ -45,12 +49,15 @@ pmbootstrap install
 pmbootstrap export
 ```
 
+Last built with pmaports commit `ab4399185192676919fafa55a2e2a30a4833ddf9` and
+pmbootstrap commit `1766d7e3661764f159cc9d9dc01f9ea8747582e0`. If newer versions
+fail, for example because the kernel moved on from 7.2.15, check out those. The
+kernel source and Nura's own packages are downloaded during the build.
+
 ## First test
 
-1. Back up the phone, including the `boot`, `dtbo`, `persist`, `modemst1`,
-   `modemst2`, `fsg`, `fsc`, `pwinfo` and `elableinfo` partitions. All but
-   `boot` and `dtbo` hold data specific to the phone, such as radio and display
-   calibration, that cannot be downloaded again.
+1. [Back up the phone](docs/backup.md). Some partitions hold radio and display
+   calibration that cannot be downloaded again.
 2. Try loading the image without writing anything: `fastboot boot boot.img`.
    Forum reports disagree on whether the Nokia 7.2 supports this.
 3. If it is refused, write only the unused slot's boot partition. Find the
@@ -72,10 +79,14 @@ pmbootstrap export
    error message still counts as success.
 
 For the first test, a debug image is more useful. It shows kernel messages and
-stops at a root shell instead of looking for a system. To make one, remove
-`quiet splash` from the boot image's command line and add
-`ignore_loglevel pmos.debug-shell`. If USB works, the computer gets a network
-device and `telnet 172.16.42.1` opens the shell.
+stops at a root shell instead of looking for a system:
+
+```sh
+tools/make-debug-image.py boot.img debug-boot.img
+```
+
+If USB works, the computer gets a network device and `telnet 172.16.42.1` opens
+the shell.
 
 Do not run `pmbootstrap flasher` until one of these has worked. It overwrites
 Android, including everything in internal storage.
@@ -83,7 +94,17 @@ Android, including everything in internal storage.
 ## Touch
 
 The touch driver has not run on a phone yet. It needs the full system installed
-and only supports the Tianma panel ([details](docs/hardware.md#touch)). It needs firmware that cannot
-be shipped here. On the computer, run
-`tools/get-touch-firmware.py ft8719-nokia-daredevil.bin`. Copy the file to
-`/lib/firmware/focaltech/` on the phone and restart.
+and only supports the Tianma panel ([details](docs/hardware.md#touch)). Its
+firmware is installed along with the device package.
+
+## Firmware
+
+`pmaports/firmware-nokia-daredevil/ft8719-nokia-daredevil.bin` belongs to
+FocalTech or HMD and is not covered by an open licence that we know of. HMD
+published it inside its [kernel source][hmd]. `tools/get-touch-firmware.py`
+extracts the identical file from there.
+
+It is the only device firmware used so far. Wi-Fi, modem and GPU will need more
+once they are enabled.
+
+[hmd]: https://github.com/HMD-OSS-Archive/android_kernel_nokia_7.2

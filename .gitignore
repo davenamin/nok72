@@ -1,0 +1,5 @@
+# Backups hold the IMEI and calibration data. Never commit them.
+*.img
+*.partial
+/backup*/
+__pycache__/

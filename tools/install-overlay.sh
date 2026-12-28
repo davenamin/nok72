@@ -13,8 +13,10 @@ changed=
 [ -f "$linux/APKBUILD" ] || { echo "no SDM660 kernel package in $1" >&2; exit 1; }
 [ -f "$config" ] || { echo "no kernel config at $config" >&2; exit 1; }
 
-mkdir -p "$dev/device-nokia-daredevil"
-cp "$here"/pmaports/device-nokia-daredevil/* "$dev/device-nokia-daredevil/"
+for pkg in device-nokia-daredevil firmware-nokia-daredevil; do
+	mkdir -p "$dev/$pkg"
+	cp "$here/pmaports/$pkg"/* "$dev/$pkg/"
+done
 
 last='config-\$_flavor.aarch64'
 for file in "$here"/kernel/*.patch; do

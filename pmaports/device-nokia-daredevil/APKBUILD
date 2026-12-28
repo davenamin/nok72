@@ -3,12 +3,13 @@ maintainer="nok72 developers <nok72@example.invalid>"
 pkgname=device-nokia-daredevil
 pkgdesc="HMD Global Nokia 7.2"
 pkgver=1
-pkgrel=0
+pkgrel=1
 url="https://postmarketos.org"
 license="MIT"
 arch="aarch64"
 options="!check !archcheck"
 depends="
+	firmware-nokia-daredevil
 	linux-postmarketos-qcom-sdm660
 	mkbootimg
 	postmarketos-base

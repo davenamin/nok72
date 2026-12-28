@@ -3,9 +3,8 @@
 
 Usage: get-touch-firmware.py OUTPUT.bin [LOCAL_COPY.i]
 
-The firmware is proprietary, so it is not kept in this repository. This takes
-version 0x09, the one LineageOS 21 uses, and checks that it is intact. Copy the
-result to /lib/firmware/focaltech/ft8719-nokia-daredevil.bin on the phone.
+The result is the file in pmaports/firmware-nokia-daredevil. This shows where it
+came from. It is version 0x09, the one LineageOS 21 uses.
 """
 import hashlib
 import re
