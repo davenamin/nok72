@@ -1,0 +1,33 @@
+# Reference: <https://postmarketos.org/devicepkg>
+maintainer="nok72 developers"
+pkgname=device-nokia-daredevil
+pkgdesc="HMD Global Nokia 7.2"
+pkgver=1
+pkgrel=0
+url="https://postmarketos.org"
+license="MIT"
+arch="aarch64"
+options="!check !archcheck"
+depends="
+	linux-postmarketos-qcom-sdm660
+	mkbootimg
+	postmarketos-base
+"
+makedepends="devicepkg-dev"
+source="
+	deviceinfo
+	kernel-cmdline.conf
+"
+
+build() {
+	devicepkg_build $startdir $pkgname
+}
+
+package() {
+	devicepkg_package $startdir $pkgname
+}
+
+sha512sums="
+7301cd4b42be2f06ba9152ee54dc9596e3c65acf17daf6be1c2496db05b3245de8fe8a399b65b71d542038a311edb15fafc3d5ebddf5ecf32821406ea9d42910  deviceinfo
+d9d3a38bff450f13b8ccae1b3bc0332f87dd88d5537479570b9f571b702547e463c9f14237bb4152dd13624d9c9442ae907ae1784390556d60049ec10138b403  kernel-cmdline.conf
+"
