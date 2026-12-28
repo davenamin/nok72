@@ -18,17 +18,18 @@ there is unknown.
 | `kernel/0003-*.patch` | Driver for the FocalTech touch controller |
 | `tools/get-touch-firmware.py` | Fetches the firmware that driver needs |
 | `pmaports/device-nokia-daredevil/` | Nura device package |
-| `tools/install-overlay.sh` | Adds both to a pmaports checkout |
-| `tools/build-dtb.sh` | Compiles the device tree on its own |
+| `tools/install-overlay.sh` | Adds the patches and package to a pmaports checkout |
+| `tools/build-dtb.sh` | Compiles the device tree on its own (the kernel tree needs patch 0002) |
 | `docs/hardware.md` | What the phone contains, and where each fact came from |
 
 ## What the first draft covers
 
 Screen (through the picture the bootloader leaves on), internal storage,
-microSD, buttons, and USB networking to a computer.
+microSD, buttons, USB networking to a computer, and touch on one of the two
+panel versions.
 
-Left off on purpose until that boots: native display, touch, GPU, modem,
-Wi-Fi, Bluetooth, audio, charging, cameras, sensors, NFC and fingerprint.
+Left off on purpose until that boots: native display, GPU, modem, Wi-Fi,
+Bluetooth, audio, charging, cameras, sensors, NFC and fingerprint.
 **The phone will not manage charging from Linux at this stage.**
 
 ## Building

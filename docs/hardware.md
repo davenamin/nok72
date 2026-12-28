@@ -19,7 +19,7 @@ The image holds two trees, SDM660 and SDM636. The SDM660 one applies here.
 | Panel, variant 2 | HLT, HX83112A, 1080x2340, video mode | `panel-himax-hx83112a` is written for another phone |
 | Panel control | reset gpio53, TE gpio59, PM660L WLED backlight, strings 0-2 | yes |
 | Touch, variant 1 | FocalTech on SPI `c178000`, CS0, 5 MHz | added by `kernel/0003-*.patch`, untested on a phone |
-| Touch, variant 2 | Himax on the same SPI bus, CS1, 10 MHz | `himax_hx83112b` supports HX83112A, but only over I2C |
+| Touch, variant 2 | Himax on the same SPI bus, 10 MHz. The device tree says CS1, but the driver uses CS0 | `himax_hx83112b` supports HX83112A, but only over I2C |
 | Touch control | IRQ gpio67, reset gpio66, 1.8 V from L11A | |
 | NFC | `sec-nfc` on I2C `c1b6000`, address 0x27 | `s3fwrn5` likely |
 | SAR sensor | `abov_sar` on I2C `c1b7000`, address 0x20 | not checked |
