@@ -51,7 +51,40 @@ processing (`iris_abyp_lightup()` in `mdss_dsi_iris3_lp.c`). It sends the
 `IRIS_IP_TX` option 4 commands, then writes 2 and 0 to Iris register
 `0xf0000068`, both over DSI. Writing 1 and 0 leaves the mode. The driver's other
 method, pulses on a dedicated GPIO, is out: this phone's tree has no such GPIO.
-Nokia ships with the bypass start-up turned off, so it is untested here.
+Nokia ships with the bypass start-up turned off, so it is untested here. It can
+be tried from LineageOS; see [the test below](#testing-the-bypass-from-lineageos).
+
+### The LineageOS kernel source
+
+[Nokia-SDM660/android_kernel_nokia_LC-SDM660](https://github.com/Nokia-SDM660/android_kernel_nokia_LC-SDM660)
+is the source family of the kernel in LineageOS 21. Both are 4.4.205-black_caps,
+and the config inside the 1 September 2024 boot image matches `DDV_defconfig` on
+the `android-14.0-GCC` branch except for one networking option. The Iris code
+checked there is identical to HMD's release. Use HMD's tree for Nokia's original
+code, and this one for what actually runs on the phone. The board file is
+`arch/arm/boot/dts/qcom/sdm660-mtp.dtsi`.
+
+### Testing the bypass from LineageOS
+
+Not yet tried. It needs root shell access (Developer options, "Rooted
+debugging", then `adb root`), and changes nothing permanent: a reboot restores
+the normal mode.
+
+```sh
+adb root
+adb shell
+tr ' ' '\n' < /proc/cmdline | grep -i panel     # which panel is fitted
+ls /sys/kernel/debug/iris || mount -t debugfs none /sys/kernel/debug
+echo 1 > /sys/kernel/debug/iris/on_abyp
+# turn the screen off and on with the power button, then look at the picture
+dmesg | grep -i iris_abyp_lightup               # shows that the bypass ran
+echo 0 > /sys/kernel/debug/iris/on_abyp         # then screen off and on again
+```
+
+Use only the value 1. Do not write 2 to `on_abyp`, or 1 or 11-18 to the `abyp`
+file beside it. Those pulse a GPIO whose number is never set in this kernel, so
+they would drive GPIO 0 instead. If the screen stays black, hold power to
+restart.
 
 Two models for a mainline driver:
 
