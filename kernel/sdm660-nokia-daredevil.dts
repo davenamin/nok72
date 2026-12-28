@@ -2,8 +2,8 @@
 /*
  * HMD Global Nokia 7.2 (DDV_sprout, "Daredevil")
  *
- * First bring-up: bootloader framebuffer, eMMC, microSD, keys and USB
- * peripheral mode. Hardware facts come from the vendor device tree in the
+ * First bring-up: bootloader framebuffer, eMMC, microSD, keys, USB
+ * peripheral mode and touch. Hardware facts come from the vendor device tree in the
  * TWRP 3.7.0 image; structure follows sdm630-nokia-pl2.dts and
  * sdm660-xiaomi-lavender-common.dtsi.
  */
@@ -98,6 +98,32 @@
 
 &blsp1_uart2 {
 	status = "okay";
+};
+
+&blsp_spi4 {
+	status = "okay";
+
+	/*
+	 * This is the touch controller of the Tianma panel. Phones with the HLT
+	 * panel have a Himax HX83112A on the same pins, which has no driver yet.
+	 */
+	touchscreen@0 {
+		compatible = "focaltech,ft8719-spi";
+		reg = <0>;
+		spi-max-frequency = <5000000>;
+		spi-cpha;
+
+		interrupts-extended = <&tlmm 67 IRQ_TYPE_EDGE_FALLING>;
+		reset-gpios = <&tlmm 66 GPIO_ACTIVE_LOW>;
+		vdd-supply = <&vreg_l11a_1p8>;
+		firmware-name = "focaltech/ft8719-nokia-daredevil.bin";
+
+		pinctrl-0 = <&touch_int_default>, <&touch_reset_default>;
+		pinctrl-names = "default";
+
+		touchscreen-size-x = <1080>;
+		touchscreen-size-y = <2340>;
+	};
 };
 
 &pm660l_gpios {
@@ -244,6 +270,13 @@
 			regulator-allow-set-load;
 		};
 
+		/* Touch controller and camera I/O */
+		vreg_l11a_1p8: l11 {
+			regulator-min-microvolt = <1780000>;
+			regulator-max-microvolt = <1950000>;
+			regulator-enable-ramp-delay = <250>;
+		};
+
 		/*
 		 * Feeds the LPDDR4 memory, never turn it off. Also powers the
 		 * Iris display bridge.
@@ -289,6 +322,20 @@
 &tlmm {
 	/* Fingerprint SPI, owned by TrustZone. Reading these resets the SoC. */
 	gpio-reserved-ranges = <8 4>;
+
+	touch_reset_default: touch-reset-default-state {
+		pins = "gpio66";
+		function = "gpio";
+		drive-strength = <8>;
+		bias-pull-up;
+	};
+
+	touch_int_default: touch-int-default-state {
+		pins = "gpio67";
+		function = "gpio";
+		drive-strength = <8>;
+		bias-pull-up;
+	};
 };
 
 &usb3 {

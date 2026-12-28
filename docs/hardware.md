@@ -18,7 +18,7 @@ The image holds two trees, SDM660 and SDM636. The SDM660 one applies here.
 | Panel, variant 1 (default) | Tianma, FT8719, 1080x2340, video mode | `panel-ebbg-ft8719` is a different panel using the same chip |
 | Panel, variant 2 | HLT, HX83112A, 1080x2340, video mode | `panel-himax-hx83112a` is written for another phone |
 | Panel control | reset gpio53, TE gpio59, PM660L WLED backlight, strings 0-2 | yes |
-| Touch, variant 1 | FocalTech on SPI `c178000`, CS0, 5 MHz | the `edt-ft5x06` driver is I2C |
+| Touch, variant 1 | FocalTech on SPI `c178000`, CS0, 5 MHz | added by `kernel/0003-*.patch`, untested on a phone |
 | Touch, variant 2 | Himax on the same SPI bus, CS1, 10 MHz | `himax_hx83112b` supports HX83112A, but only over I2C |
 | Touch control | IRQ gpio67, reset gpio66, 1.8 V from L11A | |
 | NFC | `sec-nfc` on I2C `c1b6000`, address 0x27 | `s3fwrn5` likely |
@@ -106,10 +106,32 @@ The 6.1 is already in Nura and is the closest template, but these differ:
 
 ## Touch
 
-HMD's source has both vendor drivers, in `drivers/input/touchscreen/`
-(`focaltech_touch` and `hxchipset`). Both chips use SPI and have their firmware
-loaded by the driver at start-up, which the mainline I2C drivers for the same
-chips do not do. Either variant therefore needs new driver code.
+Both chips use SPI and have no flash, so the driver loads their firmware at
+every start. They sit on the same bus, chip select, interrupt and reset line.
+Nokia's kernel picks one by panel ID: 101 is Tianma with FocalTech, 110 is HLT
+with Himax.
+
+**FocalTech FT8719 (Tianma panel):** `kernel/0003-*.patch` adds a driver,
+written for mainline from the protocol in HMD's `focaltech_touch`. Not yet run
+on a phone. What has been checked:
+
+- Against the same simulated chip, it sends the same bytes as HMD's code for
+  firmware loading, touch reports, recovery and sleep. The one difference is an
+  extra ID check that HMD's code does after recovery. HMD's optional fast
+  download mode is not used. Timing was not compared.
+- In an emulated kernel with memory and lock checking on, touches, damaged
+  reports, display resets, suspend and unloading behave as expected. So do bad
+  or missing firmware and a missing chip.
+
+The simulated chip is based on HMD's code, so it cannot show where the real chip
+behaves differently.
+
+The driver needs `focaltech/ft8719-nokia-daredevil.bin`, which
+`tools/get-touch-firmware.py` extracts from HMD's source. It is version 0x09,
+identical to the one inside the LineageOS 21 kernel.
+
+**Himax HX83112A (HLT panel):** no driver yet. Mainline's `himax_hx83112b`
+supports this chip, but only over I2C and without loading firmware.
 
 ## Modem
 

@@ -1,0 +1,59 @@
+From: nok72 developers <nok72@example.invalid>
+Subject: [PATCH] arm64: dts: qcom: sdm630: add blsp_spi4
+
+The Nokia 7.2 has its touch controller on this bus. It shares its registers
+and two pins with blsp_i2c4, so only one of them can be enabled.
+
+---
+diff --git a/arch/arm64/boot/dts/qcom/sdm630.dtsi b/arch/arm64/boot/dts/qcom/sdm630.dtsi
+index 35e33e793..7a5c7a9d1 100644
+--- a/arch/arm64/boot/dts/qcom/sdm630.dtsi
++++ b/arch/arm64/boot/dts/qcom/sdm630.dtsi
+@@ -773,6 +773,20 @@ i2c4_sleep: i2c4-sleep-state {
+ 				bias-pull-up;
+ 			};
+ 
++			spi4_default: spi4-default-state {
++				pins = "gpio12", "gpio13", "gpio14", "gpio15";
++				function = "blsp_spi4";
++				drive-strength = <6>;
++				bias-disable;
++			};
++
++			spi4_sleep: spi4-sleep-state {
++				pins = "gpio12", "gpio13", "gpio14", "gpio15";
++				function = "blsp_spi4";
++				drive-strength = <6>;
++				bias-disable;
++			};
++
+ 			i2c5_default: i2c5-default-state {
+ 				pins = "gpio18", "gpio19";
+ 				function = "blsp_i2c5";
+@@ -1826,6 +1840,26 @@ blsp_i2c4: i2c@c178000 {
+ 			status = "disabled";
+ 		};
+ 
++		blsp_spi4: spi@c178000 {
++			compatible = "qcom,spi-qup-v2.2.1";
++			reg = <0x0c178000 0x600>;
++			interrupts = <GIC_SPI 98 IRQ_TYPE_LEVEL_HIGH>;
++
++			clocks = <&gcc GCC_BLSP1_QUP4_SPI_APPS_CLK>,
++				 <&gcc GCC_BLSP1_AHB_CLK>;
++			clock-names = "core", "iface";
++
++			dmas = <&blsp1_dma 10>, <&blsp1_dma 11>;
++			dma-names = "tx", "rx";
++
++			pinctrl-names = "default", "sleep";
++			pinctrl-0 = <&spi4_default>;
++			pinctrl-1 = <&spi4_sleep>;
++			#address-cells = <1>;
++			#size-cells = <0>;
++			status = "disabled";
++		};
++
+ 		blsp2_dma: dma-controller@c184000 {
+ 			compatible = "qcom,bam-v1.7.0";
+ 			reg = <0x0c184000 0x1f000>;

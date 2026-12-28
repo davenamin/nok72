@@ -1,0 +1,798 @@
+From: nok72 developers <nok72@example.invalid>
+Subject: [PATCH] Input: add driver for FocalTech FT8719 on SPI
+
+The FT8719 display driver includes a touch controller. In the Nokia 7.2 it is
+connected over SPI and has no flash, so the driver has to load its firmware
+after every reset. The existing edt-ft5x06 driver only handles the I2C version
+with its own flash.
+
+---
+diff --git a/Documentation/devicetree/bindings/input/touchscreen/focaltech,ft8719-spi.yaml b/Documentation/devicetree/bindings/input/touchscreen/focaltech,ft8719-spi.yaml
+new file mode 100644
+index 000000000..5da8ce43c
+--- /dev/null
++++ b/Documentation/devicetree/bindings/input/touchscreen/focaltech,ft8719-spi.yaml
+@@ -0,0 +1,76 @@
++# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
++%YAML 1.2
++---
++$id: http://devicetree.org/schemas/input/touchscreen/focaltech,ft8719-spi.yaml#
++$schema: http://devicetree.org/meta-schemas/core.yaml#
++
++title: FocalTech FT8719 touchscreen controller on SPI
++
++maintainers:
++  - nok72 developers <nok72@example.invalid>
++
++description:
++  Touch controller inside the FocalTech FT8719 display driver. In this
++  configuration it has no flash, so the host loads its firmware over SPI.
++
++allOf:
++  - $ref: touchscreen.yaml#
++  - $ref: /schemas/spi/spi-peripheral-props.yaml#
++
++properties:
++  compatible:
++    const: focaltech,ft8719-spi
++
++  reg:
++    maxItems: 1
++
++  interrupts:
++    maxItems: 1
++
++  firmware-name:
++    maxItems: 1
++
++  reset-gpios:
++    maxItems: 1
++
++  spi-cpha: true
++
++  spi-max-frequency:
++    maximum: 10000000
++
++  vdd-supply:
++    description: 1.8 V supply for the touch interface
++
++required:
++  - compatible
++  - reg
++  - interrupts
++  - firmware-name
++  - reset-gpios
++  - spi-cpha
++  - vdd-supply
++
++unevaluatedProperties: false
++
++examples:
++  - |
++    #include <dt-bindings/gpio/gpio.h>
++    #include <dt-bindings/interrupt-controller/irq.h>
++
++    spi {
++        #address-cells = <1>;
++        #size-cells = <0>;
++
++        touchscreen@0 {
++            compatible = "focaltech,ft8719-spi";
++            reg = <0>;
++            spi-max-frequency = <5000000>;
++            spi-cpha;
++            interrupts-extended = <&tlmm 67 IRQ_TYPE_EDGE_FALLING>;
++            reset-gpios = <&tlmm 66 GPIO_ACTIVE_LOW>;
++            vdd-supply = <&vreg_l11a_1p8>;
++            firmware-name = "focaltech/ft8719-nokia-daredevil.bin";
++            touchscreen-size-x = <1080>;
++            touchscreen-size-y = <2340>;
++        };
++    };
+diff --git a/drivers/input/touchscreen/Kconfig b/drivers/input/touchscreen/Kconfig
+index fca305b6c..5f3075c8b 100644
+--- a/drivers/input/touchscreen/Kconfig
++++ b/drivers/input/touchscreen/Kconfig
+@@ -1402,6 +1402,20 @@ config TOUCHSCREEN_ZINITIX
+ 	  To compile this driver as a module, choose M here: the
+ 	  module will be called zinitix.
+ 
++config TOUCHSCREEN_FOCALTECH_FT8719_SPI
++	tristate "FocalTech FT8719 SPI touchscreen"
++	depends on SPI
++	select CRC_CCITT
++	help
++	  Say Y here to enable support for the touch controller in FocalTech
++	  FT8719 display driver chips when it is connected over SPI, as in the
++	  Nokia 7.2.
++
++	  If unsure, say N.
++
++	  To compile this driver as a module, choose M here: the
++	  module will be called focaltech_ft8719_spi.
++
+ config TOUCHSCREEN_HIMAX_HX83112B
+ 	tristate "Himax hx83112b touchscreen driver"
+ 	depends on I2C
+diff --git a/drivers/input/touchscreen/Makefile b/drivers/input/touchscreen/Makefile
+index bfd9de833..8d80de9d4 100644
+--- a/drivers/input/touchscreen/Makefile
++++ b/drivers/input/touchscreen/Makefile
+@@ -118,4 +118,5 @@ obj-$(CONFIG_TOUCHSCREEN_RASPBERRYPI_FW)	+= raspberrypi-ts.o
+ obj-$(CONFIG_TOUCHSCREEN_IQS5XX)	+= iqs5xx.o
+ obj-$(CONFIG_TOUCHSCREEN_IQS7211)	+= iqs7211.o
+ obj-$(CONFIG_TOUCHSCREEN_ZINITIX)	+= zinitix.o
++obj-$(CONFIG_TOUCHSCREEN_FOCALTECH_FT8719_SPI)	+= focaltech_ft8719_spi.o
+ obj-$(CONFIG_TOUCHSCREEN_HIMAX_HX83112B)	+= himax_hx83112b.o
+diff --git a/drivers/input/touchscreen/focaltech_ft8719_spi.c b/drivers/input/touchscreen/focaltech_ft8719_spi.c
+new file mode 100644
+index 000000000..a6219db6b
+--- /dev/null
++++ b/drivers/input/touchscreen/focaltech_ft8719_spi.c
+@@ -0,0 +1,666 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * FocalTech FT8719 in-cell touch controller, SPI variant
++ *
++ * The touch controller is part of the display driver chip and has no flash.
++ * After every reset it waits in a boot ROM for the host to download firmware.
++ *
++ * The protocol was worked out from the GPL driver that HMD Global released for
++ * the Nokia 7.2.
++ */
++
++#include <linux/array_size.h>
++#include <linux/bitfield.h>
++#include <linux/bits.h>
++#include <linux/crc-ccitt.h>
++#include <linux/delay.h>
++#include <linux/firmware.h>
++#include <linux/gpio/consumer.h>
++#include <linux/input.h>
++#include <linux/input/mt.h>
++#include <linux/input/touchscreen.h>
++#include <linux/interrupt.h>
++#include <linux/module.h>
++#include <linux/mutex.h>
++#include <linux/pm.h>
++#include <linux/property.h>
++#include <linux/regulator/consumer.h>
++#include <linux/spi/spi.h>
++#include <linux/unaligned.h>
++
++/* First byte of every transfer */
++#define FTS_PKT_STATUS			0x05
++#define FTS_PKT_DATA			0x3f
++#define FTS_PKT_COMMAND			0xc0
++
++/* Second byte of a command packet, the low bits hold the command length */
++#define FTS_CTRL_WRITE			0x00
++#define FTS_CTRL_READ_CRC		0xa0
++
++#define FTS_STATUS_MASK			(BIT(7) | BIT(0))
++#define FTS_STATUS_BOOT_READY		0x00
++#define FTS_STATUS_APP_READY		0x01
++
++/* Boot ROM commands */
++#define FTS_BOOT_START_APP		0x08
++#define FTS_BOOT_START			0x55
++#define FTS_BOOT_READ_ID		0x90
++#define FTS_BOOT_WRITE_RAM		0xae
++#define FTS_BOOT_CRC_START		0xcc
++#define FTS_BOOT_CRC_READ		0xcd
++#define FTS_BOOT_CRC_BUSY		0xce
++#define FTS_BOOT_READ_STATE		0xd0
++#define FTS_BOOT_STATE_WAITING		0x02
++
++/* Registers of the running firmware */
++#define FTS_REG_CHIP_ID			0xa3
++#define FTS_REG_POWER_MODE		0xa5
++#define FTS_POWER_MODE_SLEEP		0x03
++#define FTS_REG_FW_VERSION		0xa6
++
++#define FTS_BOOT_ID			0x8719
++#define FTS_CHIP_ID			0x87
++
++/* The firmware's length, and its complement, are stored at this offset */
++#define FTS_FW_INFO			0x100
++#define FTS_FW_MIN_SIZE			0x120
++#define FTS_FW_CHUNK			(SZ_4K - 4)
++
++#define FTS_MAX_TOUCHES			10
++#define FTS_TOUCH_SIZE			6
++#define FTS_TOUCH_HEADER		2
++/*
++ * The firmware's report is longer than the touch data: gesture data follows.
++ * The checksum comes after that, so the whole report has to be read.
++ */
++#define FTS_REPORT_SIZE			90
++
++#define FTS_EVENT_DOWN			0
++#define FTS_EVENT_UP			1
++#define FTS_EVENT_CONTACT		2
++
++#define FTS_MAX_COMMAND			16
++#define FTS_CRC_SIZE			2
++#define FTS_BUF_SIZE			SZ_4K
++
++struct fts_ts {
++	struct spi_device *spi;
++	struct input_dev *input;
++	struct gpio_desc *reset_gpio;
++	struct touchscreen_properties prop;
++	struct mutex lock;	/* serialises multi-transfer exchanges */
++	bool app_running;
++	u8 *fw;
++	size_t fw_size;
++	u8 *tx;
++	u8 *rx;
++};
++
++/* Exchange @len bytes between ts->tx and ts->rx. */
++static int fts_transfer(struct fts_ts *ts, size_t len)
++{
++	struct spi_transfer xfer[] = {
++		{
++			.tx_buf = ts->tx,
++			.rx_buf = ts->rx,
++			.len = 1,
++			.delay = { .value = 30, .unit = SPI_DELAY_UNIT_USECS },
++		}, {
++			.tx_buf = ts->tx + 1,
++			.rx_buf = ts->rx + 1,
++			.len = len - 1,
++		},
++	};
++	int error;
++
++	error = spi_sync_transfer(ts->spi, xfer, ARRAY_SIZE(xfer));
++	/* The chip needs the chip select to stay high between transfers */
++	usleep_range(150, 200);
++
++	return error;
++}
++
++static int fts_wait_ready(struct fts_ts *ts)
++{
++	u8 ready = ts->app_running ? FTS_STATUS_APP_READY : FTS_STATUS_BOOT_READY;
++	int error;
++	int i;
++
++	for (i = 0; i < 100; i++) {
++		usleep_range(150, 200);
++
++		ts->tx[0] = FTS_PKT_STATUS;
++		ts->tx[1] = 0xff;
++		error = fts_transfer(ts, 2);
++		if (!error && (ts->rx[1] & FTS_STATUS_MASK) == ready)
++			return 0;
++	}
++
++	return error ?: -ETIMEDOUT;
++}
++
++/* @len is the size of the data to follow. Only the firmware wants to know. */
++static int fts_command(struct fts_ts *ts, u8 ctrl, const u8 *cmd,
++		       size_t cmd_len, size_t len)
++{
++	int error;
++
++	if (WARN_ON(cmd_len + 2 >= FTS_MAX_COMMAND))
++		return -EINVAL;
++
++	error = fts_wait_ready(ts);
++	if (error)
++		return error;
++
++	memcpy(&ts->tx[2], cmd, cmd_len);
++	if (ts->app_running && len) {
++		put_unaligned_be16(len, &ts->tx[2 + cmd_len]);
++		cmd_len += 2;
++	}
++
++	ts->tx[0] = FTS_PKT_COMMAND;
++	ts->tx[1] = ctrl | cmd_len;
++
++	return fts_transfer(ts, cmd_len + 2);
++}
++
++static int fts_write(struct fts_ts *ts, const u8 *cmd, size_t cmd_len,
++		     const u8 *data, size_t len)
++{
++	int error;
++
++	if (WARN_ON(len + 1 > FTS_BUF_SIZE))
++		return -EINVAL;
++
++	error = fts_command(ts, FTS_CTRL_WRITE, cmd, cmd_len, len);
++	if (error || !len)
++		return error;
++
++	error = fts_wait_ready(ts);
++	if (error)
++		return error;
++
++	ts->tx[0] = FTS_PKT_DATA;
++	memcpy(&ts->tx[1], data, len);
++
++	return fts_transfer(ts, len + 1);
++}
++
++/* Fetch pending data. It is left in ts->rx[1..len], even on a CRC error. */
++static int fts_read_data(struct fts_ts *ts, size_t len)
++{
++	int error;
++
++	if (WARN_ON(len + 1 + FTS_CRC_SIZE > FTS_BUF_SIZE))
++		return -EINVAL;
++
++	ts->tx[0] = FTS_PKT_DATA;
++	memset(&ts->tx[1], 0xff, len + FTS_CRC_SIZE);
++	error = fts_transfer(ts, len + 1 + FTS_CRC_SIZE);
++	if (error)
++		return error;
++
++	if (crc_ccitt(0xffff, &ts->rx[1], len) !=
++	    get_unaligned_le16(&ts->rx[1 + len]))
++		return -EBADMSG;
++
++	return 0;
++}
++
++static int fts_read(struct fts_ts *ts, u8 cmd, u8 *data, size_t len)
++{
++	int error;
++
++	error = fts_command(ts, FTS_CTRL_READ_CRC, &cmd, 1, len);
++	if (error)
++		return error;
++
++	error = fts_wait_ready(ts);
++	if (error)
++		return error;
++
++	error = fts_read_data(ts, len);
++	if (error)
++		return error;
++
++	memcpy(data, &ts->rx[1], len);
++	return 0;
++}
++
++static int fts_check_boot_id(struct fts_ts *ts)
++{
++	u8 id[2];
++	int error;
++
++	error = fts_read(ts, FTS_BOOT_READ_ID, id, sizeof(id));
++	if (error)
++		return error;
++
++	if (get_unaligned_be16(id) != FTS_BOOT_ID) {
++		dev_dbg(&ts->spi->dev, "unexpected boot ID %*ph\n", 2, id);
++		return -ENODEV;
++	}
++
++	return 0;
++}
++
++static int fts_enter_boot(struct fts_ts *ts)
++{
++	static const u8 start = FTS_BOOT_START;
++	int error = -ENODEV;
++	int i, j;
++
++	ts->app_running = false;
++
++	for (i = 0; i < 5; i++) {
++		gpiod_set_value_cansleep(ts->reset_gpio, 1);
++		usleep_range(5000, 6000);
++		gpiod_set_value_cansleep(ts->reset_gpio, 0);
++		usleep_range(8000, 9000);
++
++		for (j = 0; j < 3; j++) {
++			error = fts_write(ts, &start, 1, NULL, 0);
++			if (error)
++				continue;
++
++			usleep_range(8000, 9000);
++			error = fts_check_boot_id(ts);
++			if (!error)
++				return 0;
++		}
++	}
++
++	return error;
++}
++
++/* The chip runs a reflected CCITT CRC over big-endian 16-bit words. */
++static u16 fts_fw_crc(const u8 *data, size_t len)
++{
++	u16 crc = 0;
++	size_t i;
++
++	for (i = 0; i < len; i += 2) {
++		crc = crc_ccitt_byte(crc, data[i + 1]);
++		crc = crc_ccitt_byte(crc, data[i]);
++	}
++
++	return crc;
++}
++
++static int fts_verify_firmware(struct fts_ts *ts)
++{
++	u8 cmd[7] = { FTS_BOOT_CRC_START };
++	u8 val[2];
++	int error;
++	int i;
++
++	put_unaligned_be24(0, &cmd[1]);
++	put_unaligned_be24(ts->fw_size, &cmd[4]);
++	error = fts_write(ts, cmd, sizeof(cmd), NULL, 0);
++	if (error)
++		return error;
++
++	for (i = 0; i < 100; i++) {
++		usleep_range(3000, 4000);
++
++		error = fts_read(ts, FTS_BOOT_CRC_BUSY, val, 1);
++		if (error)
++			return error;
++		if (!val[0])
++			break;
++	}
++	if (val[0])
++		return -ETIMEDOUT;
++
++	error = fts_read(ts, FTS_BOOT_CRC_READ, val, 2);
++	if (error)
++		return error;
++
++	if (get_unaligned_be16(val) != fts_fw_crc(ts->fw, ts->fw_size))
++		return -EBADMSG;
++
++	return 0;
++}
++
++static int fts_download_firmware(struct fts_ts *ts)
++{
++	static const u8 start_app = FTS_BOOT_START_APP;
++	size_t offset, len;
++	int error;
++
++	for (offset = 0; offset < ts->fw_size; offset += len) {
++		u8 cmd[6] = { FTS_BOOT_WRITE_RAM };
++
++		len = min_t(size_t, ts->fw_size - offset, FTS_FW_CHUNK);
++		put_unaligned_be24(offset, &cmd[1]);
++		put_unaligned_be16(len, &cmd[4]);
++
++		error = fts_write(ts, cmd, sizeof(cmd), ts->fw + offset, len);
++		if (error)
++			return error;
++
++		usleep_range(3000, 4000);
++	}
++
++	error = fts_verify_firmware(ts);
++	if (error)
++		return error;
++
++	error = fts_write(ts, &start_app, 1, NULL, 0);
++	if (error)
++		return error;
++
++	ts->app_running = true;
++	return 0;
++}
++
++static int fts_wait_app(struct fts_ts *ts)
++{
++	int error;
++	u8 id;
++	int i;
++
++	for (i = 0; i < 50; i++) {
++		msleep(20);
++
++		error = fts_read(ts, FTS_REG_CHIP_ID, &id, 1);
++		if (!error && id == FTS_CHIP_ID)
++			return 0;
++	}
++
++	return error ?: -ETIMEDOUT;
++}
++
++/*
++ * Start the firmware. @in_boot means that the boot ROM is known to be waiting
++ * already, so the first attempt can do without a reset.
++ */
++static int fts_start(struct fts_ts *ts, bool in_boot)
++{
++	int error;
++	int i;
++
++	for (i = 0; i < 3; i++) {
++		if (!in_boot || i) {
++			error = fts_enter_boot(ts);
++			if (error)
++				return error;
++		}
++
++		error = fts_download_firmware(ts);
++		if (!error)
++			error = fts_wait_app(ts);
++		if (!error)
++			return 0;
++
++		dev_warn(&ts->spi->dev, "failed to start firmware: %d\n", error);
++	}
++
++	return error;
++}
++
++/*
++ * Resetting the display resets the touch controller too, and that loses the
++ * firmware. The chip then answers with 0xef instead of touch reports.
++ */
++static void fts_recover(struct fts_ts *ts)
++{
++	u8 state;
++	int error;
++
++	ts->app_running = false;
++
++	error = fts_check_boot_id(ts);
++	if (!error)
++		error = fts_read(ts, FTS_BOOT_READ_STATE, &state, 1);
++	if (error || state != FTS_BOOT_STATE_WAITING) {
++		ts->app_running = true;
++		return;
++	}
++
++	dev_dbg(&ts->spi->dev, "firmware lost, loading it again\n");
++	error = fts_start(ts, true);
++	if (error)
++		dev_err(&ts->spi->dev, "failed to recover: %d\n", error);
++}
++
++static void fts_report_touches(struct fts_ts *ts, const u8 *report)
++{
++	unsigned int count = report[1] & 0x0f;
++	int i;
++
++	if (count > FTS_MAX_TOUCHES)
++		return;
++
++	for (i = 0; i < FTS_MAX_TOUCHES; i++) {
++		const u8 *p = &report[FTS_TOUCH_HEADER + i * FTS_TOUCH_SIZE];
++		unsigned int event = p[0] >> 6;
++		unsigned int id = p[2] >> 4;
++
++		/* Unused entries are filled with 0xff and come last */
++		if (id >= FTS_MAX_TOUCHES)
++			break;
++
++		if (event != FTS_EVENT_DOWN && event != FTS_EVENT_CONTACT)
++			continue;
++
++		/* A touch without a count is a glitch, so keep the old state */
++		if (!count)
++			return;
++
++		input_mt_slot(ts->input, id);
++		input_mt_report_slot_state(ts->input, MT_TOOL_FINGER, true);
++		touchscreen_report_pos(ts->input, &ts->prop,
++				       get_unaligned_be16(&p[0]) & 0x0fff,
++				       get_unaligned_be16(&p[2]) & 0x0fff,
++				       true);
++	}
++
++	/* Lifted fingers are listed as such, so an empty report means nothing */
++	if (!i)
++		return;
++
++	input_mt_sync_frame(ts->input);
++	input_sync(ts->input);
++}
++
++static irqreturn_t fts_irq(int irq, void *data)
++{
++	struct fts_ts *ts = data;
++	const u8 *report = &ts->rx[1];
++	int error;
++
++	mutex_lock(&ts->lock);
++
++	error = fts_read_data(ts, FTS_REPORT_SIZE);
++	if (report[1] == 0xef && report[2] == 0xef && report[3] == 0xef) {
++		/* Whatever was touching the screen before is unknown now */
++		input_mt_sync_frame(ts->input);
++		input_sync(ts->input);
++		fts_recover(ts);
++	} else if (error || (report[0] & 0xf0) != 0x90) {
++		dev_dbg(&ts->spi->dev, "bad report %*ph: %d\n", 8, report, error);
++	} else {
++		fts_report_touches(ts, report);
++	}
++
++	mutex_unlock(&ts->lock);
++
++	return IRQ_HANDLED;
++}
++
++static int fts_get_firmware(struct fts_ts *ts)
++{
++	struct device *dev = &ts->spi->dev;
++	const struct firmware *fw;
++	const char *name;
++	int error;
++
++	error = device_property_read_string(dev, "firmware-name", &name);
++	if (error)
++		return dev_err_probe(dev, error, "no firmware-name property\n");
++
++	error = request_firmware(&fw, name, dev);
++	if (error)
++		return dev_err_probe(dev, error, "failed to load %s\n", name);
++
++	if (fw->size < FTS_FW_MIN_SIZE)
++		goto err_invalid;
++
++	/* The file may hold a second, factory test image. Only use the first. */
++	ts->fw_size = get_unaligned_be16(&fw->data[FTS_FW_INFO]);
++	if (ts->fw_size + get_unaligned_be16(&fw->data[FTS_FW_INFO + 2]) != 0xffff ||
++	    ts->fw_size < FTS_FW_MIN_SIZE || ts->fw_size > fw->size ||
++	    ts->fw_size % 2)
++		goto err_invalid;
++
++	/* Keep a copy, it is needed again after resume and display resets */
++	ts->fw = devm_kmemdup(dev, fw->data, ts->fw_size, GFP_KERNEL);
++	release_firmware(fw);
++
++	return ts->fw ? 0 : -ENOMEM;
++
++err_invalid:
++	release_firmware(fw);
++	return dev_err_probe(dev, -EINVAL, "%s is not valid firmware\n", name);
++}
++
++static int fts_init_input(struct fts_ts *ts)
++{
++	struct device *dev = &ts->spi->dev;
++
++	ts->input = devm_input_allocate_device(dev);
++	if (!ts->input)
++		return -ENOMEM;
++
++	ts->input->name = "FocalTech FT8719 Touchscreen";
++	ts->input->id.bustype = BUS_SPI;
++
++	input_set_abs_params(ts->input, ABS_MT_POSITION_X, 0, 0xfff, 0, 0);
++	input_set_abs_params(ts->input, ABS_MT_POSITION_Y, 0, 0xfff, 0, 0);
++	touchscreen_parse_properties(ts->input, true, &ts->prop);
++
++	return input_mt_init_slots(ts->input, FTS_MAX_TOUCHES,
++				   INPUT_MT_DIRECT | INPUT_MT_DROP_UNUSED);
++}
++
++static int fts_probe(struct spi_device *spi)
++{
++	struct device *dev = &spi->dev;
++	struct fts_ts *ts;
++	u8 version;
++	int error;
++
++	ts = devm_kzalloc(dev, sizeof(*ts), GFP_KERNEL);
++	if (!ts)
++		return -ENOMEM;
++
++	ts->spi = spi;
++	spi_set_drvdata(spi, ts);
++
++	error = devm_mutex_init(dev, &ts->lock);
++	if (error)
++		return error;
++
++	ts->tx = devm_kzalloc(dev, FTS_BUF_SIZE, GFP_KERNEL);
++	ts->rx = devm_kzalloc(dev, FTS_BUF_SIZE, GFP_KERNEL);
++	if (!ts->tx || !ts->rx)
++		return -ENOMEM;
++
++	error = devm_regulator_get_enable(dev, "vdd");
++	if (error)
++		return dev_err_probe(dev, error, "failed to enable vdd\n");
++
++	ts->reset_gpio = devm_gpiod_get(dev, "reset", GPIOD_OUT_HIGH);
++	if (IS_ERR(ts->reset_gpio))
++		return dev_err_probe(dev, PTR_ERR(ts->reset_gpio),
++				     "failed to get reset GPIO\n");
++
++	error = fts_get_firmware(ts);
++	if (error)
++		return error;
++
++	mutex_lock(&ts->lock);
++	error = fts_start(ts, false);
++	if (!error)
++		error = fts_read(ts, FTS_REG_FW_VERSION, &version, 1);
++	mutex_unlock(&ts->lock);
++	if (error)
++		return dev_err_probe(dev, error, "failed to start controller\n");
++
++	dev_info(dev, "firmware version 0x%02x\n", version);
++
++	error = fts_init_input(ts);
++	if (error)
++		return error;
++
++	error = devm_request_threaded_irq(dev, spi->irq, NULL, fts_irq,
++					  IRQF_ONESHOT, dev_name(dev), ts);
++	if (error)
++		return dev_err_probe(dev, error, "failed to request IRQ\n");
++
++	return input_register_device(ts->input);
++}
++
++static int fts_suspend(struct device *dev)
++{
++	static const u8 reg = FTS_REG_POWER_MODE;
++	static const u8 sleep = FTS_POWER_MODE_SLEEP;
++	struct fts_ts *ts = dev_get_drvdata(dev);
++	int error;
++
++	disable_irq(ts->spi->irq);
++
++	mutex_lock(&ts->lock);
++	error = fts_write(ts, &reg, 1, &sleep, 1);
++	mutex_unlock(&ts->lock);
++
++	/* Not worth aborting suspend. Resume starts from a reset anyway. */
++	if (error)
++		dev_warn(dev, "failed to enter sleep mode: %d\n", error);
++
++	return 0;
++}
++
++static int fts_resume(struct device *dev)
++{
++	struct fts_ts *ts = dev_get_drvdata(dev);
++	int error;
++
++	mutex_lock(&ts->lock);
++	error = fts_start(ts, false);
++	mutex_unlock(&ts->lock);
++
++	enable_irq(ts->spi->irq);
++
++	return error;
++}
++
++static DEFINE_SIMPLE_DEV_PM_OPS(fts_pm_ops, fts_suspend, fts_resume);
++
++static const struct of_device_id fts_of_match[] = {
++	{ .compatible = "focaltech,ft8719-spi" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, fts_of_match);
++
++static const struct spi_device_id fts_id[] = {
++	{ .name = "ft8719-spi" },
++	{ }
++};
++MODULE_DEVICE_TABLE(spi, fts_id);
++
++static struct spi_driver fts_driver = {
++	.driver = {
++		.name = "focaltech_ft8719_spi",
++		.of_match_table = fts_of_match,
++		.pm = pm_sleep_ptr(&fts_pm_ops),
++		.probe_type = PROBE_PREFER_ASYNCHRONOUS,
++	},
++	.probe = fts_probe,
++	.id_table = fts_id,
++};
++module_spi_driver(fts_driver);
++
++MODULE_DESCRIPTION("FocalTech FT8719 SPI touchscreen driver");
++MODULE_LICENSE("GPL");

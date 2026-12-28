@@ -14,6 +14,9 @@ there is unknown.
 |---|---|
 | `kernel/sdm660-nokia-daredevil.dts` | Device tree for first bring-up |
 | `kernel/0001-*.patch` | The same file as a patch for `sdm660-mainline/linux` v7.2.15 |
+| `kernel/0002-*.patch` | The SPI bus that the touch controller uses |
+| `kernel/0003-*.patch` | Driver for the FocalTech touch controller |
+| `tools/get-touch-firmware.py` | Fetches the firmware that driver needs |
 | `pmaports/device-nokia-daredevil/` | Nura device package |
 | `tools/install-overlay.sh` | Adds both to a pmaports checkout |
 | `tools/build-dtb.sh` | Compiles the device tree on its own |
@@ -75,3 +78,11 @@ device and `telnet 172.16.42.1` opens the shell.
 
 Do not run `pmbootstrap flasher` until one of these has worked. It overwrites
 Android, including everything in internal storage.
+
+## Touch
+
+The touch driver has not run on a phone yet. It needs the full system installed
+and only supports the Tianma panel ([details](docs/hardware.md#touch)). It needs firmware that cannot
+be shipped here. On the computer, run
+`tools/get-touch-firmware.py ft8719-nokia-daredevil.bin`. Copy the file to
+`/lib/firmware/focaltech/` on the phone and restart.
