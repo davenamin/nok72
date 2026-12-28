@@ -1,5 +1,5 @@
 # Reference: <https://postmarketos.org/devicepkg>
-maintainer="nok72 developers"
+maintainer="nok72 developers <nok72@example.invalid>"
 pkgname=device-nokia-daredevil
 pkgdesc="HMD Global Nokia 7.2"
 pkgver=1
