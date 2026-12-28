@@ -3,8 +3,9 @@
 Unless marked otherwise, facts come from the vendor device tree inside
 `twrp-3.7.0_12-0-DDV_sprout-20231016-1650.img`
 ([source](https://sourceforge.net/projects/ddv-sprout/files/TWRP/),
-MD5 `2c670fa0a3571f32450504a3f81c7c56`). It has not been checked against the
-phone or against the installed LineageOS.
+MD5 `2c670fa0a3571f32450504a3f81c7c56`). The tree in
+`lineage-21.0-20240901-UNOFFICIAL-Daredevil.zip` is identical, property for
+property. Nothing has been checked on a phone yet.
 
 The image holds two trees, SDM660 and SDM636. The SDM660 one applies here.
 
@@ -13,7 +14,7 @@ The image holds two trees, SDM660 and SDM636. The SDM660 one applies here.
 | Part | Details | Mainline driver (v7.2.15-sdm660) |
 |---|---|---|
 | SoC | SDM660, PM660 + PM660L | yes |
-| Display bridge | Pixelworks Iris, "px8418"; reset gpio25; 1.8 V from L13A | **none found** |
+| Display bridge | Pixelworks Iris 3, "px8418"; reset gpio25; 1.8 V from L13A | **none found** |
 | Panel, variant 1 (default) | Tianma, FT8719, 1080x2340, video mode | `panel-ebbg-ft8719` is a different panel using the same chip |
 | Panel, variant 2 | HLT, HX83112A, 1080x2340, video mode | `panel-himax-hx83112a` is written for another phone |
 | Panel control | reset gpio53, TE gpio59, PM660L WLED backlight, strings 0-2 | yes |
@@ -57,12 +58,37 @@ Header version 0, page size 4096, kernel 0x8000, ramdisk 0x1000000, tags 0x100,
 device tree appended to the kernel. A/B slots: `boot`, `dtbo`, `system`,
 `vendor`, `vbmeta`. There is no separate recovery partition.
 
-Boot IDs: msm-id `0x13d 0`, board-id `8 0`.
+Boot IDs: msm-id `0x13d 0`, board-id `8 0`. LineageOS 21 uses the same header
+layout as TWRP.
+
+### The `dtbo` partition
+
+LineageOS ships two overlays: one for SDM636 that patches the node labelled
+`tavil_snd`, and an empty one for SDM660 that targets `slim_aud`. An overlay
+whose target is missing cannot be applied, and that may stop the boot. Our tree
+therefore has a placeholder node with both labels, and is built with symbols.
+Both overlays apply to it with `fdtoverlay`, so `dtbo` should not need erasing.
+
+## Firmware
+
+| Firmware | Where it is |
+|---|---|
+| GPU (`a512_zap`, `a530_*`) | LineageOS `vendor` partition, `/firmware` |
+| Iris 3 bridge (`iris3.fw`, `HLT-iris3.fw`) | same |
+| Himax touch (`Himax_firmware.bin`) | same |
+| NFC (`sec_s3nrn82_firmware.bin`) | same |
+| Modem and Wi-Fi | the phone's own `modem` partition, not in LineageOS |
+| Bluetooth | the phone's own `bluetooth` partition, not in LineageOS |
+| DSP libraries | the phone's own `dsp` partition, not in LineageOS |
+
+These are proprietary files and are not stored in this repository. LineageOS's
+vendor files are based on stock Android 10 build 2.340.
+
+The `pwinfo` partition holds Pixelworks display calibration for the individual
+phone. It cannot be downloaded again, so back it up.
 
 ## Open questions
 
-- Does the bootloader apply the installed `dtbo` to our device tree? If so it
-  may need erasing before Nura boots, with a backup taken first.
 - Is the bootloader framebuffer really 32-bit at 0x9d400000? The address comes
   from the vendor tree. The pixel format is assumed from the Redmi Note 7 and
   Nokia 6.1. A wrong format gives garbled colours or skewed text, not damage.

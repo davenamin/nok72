@@ -76,6 +76,16 @@
 		};
 	};
 
+	/*
+	 * Not real hardware. The phone's dtbo partition holds an SDM636 overlay
+	 * that patches "tavil_snd" and an empty SDM660 one that targets
+	 * "slim_aud". The bootloader may apply either to our tree, and an
+	 * overlay with a missing target fails. This also needs symbols in the
+	 * DTB, see DTC_FLAGS in the Makefile.
+	 */
+	slim_aud: tavil_snd: dtbo-overlay-target {
+	};
+
 	vph_pwr: vph-pwr-regulator {
 		compatible = "regulator-fixed";
 		regulator-name = "vph_pwr";

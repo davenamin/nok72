@@ -15,6 +15,9 @@ cp "$here"/pmaports/device-nokia-daredevil/* "$dev/device-nokia-daredevil/"
 cp "$here/kernel/$patch" "$linux/"
 if ! grep -q "$patch" "$linux/APKBUILD"; then
 	sed -i "s|^\tconfig-\$_flavor.aarch64\$|&\n\t$patch|" "$linux/APKBUILD"
+	# A higher release makes pmbootstrap build this instead of downloading
+	rel=$(sed -n 's/^pkgrel=//p' "$linux/APKBUILD")
+	sed -i "s/^pkgrel=.*/pkgrel=$((rel + 1))/" "$linux/APKBUILD"
 	grep -q "$patch" "$linux/APKBUILD" || { echo "could not edit $linux/APKBUILD" >&2; exit 1; }
 fi
 echo "Installed. Now run: pmbootstrap checksum linux-postmarketos-qcom-sdm660"

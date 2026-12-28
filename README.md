@@ -42,8 +42,9 @@ pmbootstrap export
 ## First test
 
 1. Back up the phone, including the `boot`, `dtbo`, `persist`, `modemst1`,
-   `modemst2`, `fsg` and `fsc` partitions. The last five hold calibration and
-   radio data that cannot be downloaded again.
+   `modemst2`, `fsg`, `fsc`, `pwinfo` and `elableinfo` partitions. All but
+   `boot` and `dtbo` hold data specific to the phone, such as radio and display
+   calibration, that cannot be downloaded again.
 2. Load the image without writing anything: `fastboot boot boot.img`. It is not
    yet known whether this bootloader allows that.
 3. Good signs: the Nura splash or text on screen, or a new USB network device

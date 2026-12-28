@@ -19,23 +19,25 @@ index 65c8f4eef..fe0022a87 100644
                - qcom,sdx55
                - qcom,sdx65
 diff --git a/arch/arm64/boot/dts/qcom/Makefile b/arch/arm64/boot/dts/qcom/Makefile
-index 30fc6d558..03dd3eb1f 100644
+index 30fc6d558..6be33f156 100644
 --- a/arch/arm64/boot/dts/qcom/Makefile
 +++ b/arch/arm64/boot/dts/qcom/Makefile
-@@ -320,6 +320,7 @@ dtb-$(CONFIG_ARCH_QCOM)	+= sdm636-xiaomi-whyred-shenchao.dtb
+@@ -320,6 +320,9 @@ dtb-$(CONFIG_ARCH_QCOM)	+= sdm636-xiaomi-whyred-shenchao.dtb
  dtb-$(CONFIG_ARCH_QCOM)	+= sdm636-xiaomi-whyred-tianma.dtb
  dtb-$(CONFIG_ARCH_QCOM)	+= sdm660-bbry-athena-boe.dtb
  dtb-$(CONFIG_ARCH_QCOM)	+= sdm660-bbry-athena-syna.dtb
++# The bootloader applies the overlay in the dtbo partition, which needs symbols
++DTC_FLAGS_sdm660-nokia-daredevil := -@
 +dtb-$(CONFIG_ARCH_QCOM)	+= sdm660-nokia-daredevil.dtb
  dtb-$(CONFIG_ARCH_QCOM)	+= sdm660-vsmart-zangyapro.dtb
  dtb-$(CONFIG_ARCH_QCOM)	+= sdm660-xiaomi-clover.dtb
  dtb-$(CONFIG_ARCH_QCOM)	+= sdm660-xiaomi-clover-plus.dtb
 diff --git a/arch/arm64/boot/dts/qcom/sdm660-nokia-daredevil.dts b/arch/arm64/boot/dts/qcom/sdm660-nokia-daredevil.dts
 new file mode 100644
-index 000000000..be1186c28
+index 000000000..19c143ee7
 --- /dev/null
 +++ b/arch/arm64/boot/dts/qcom/sdm660-nokia-daredevil.dts
-@@ -0,0 +1,296 @@
+@@ -0,0 +1,306 @@
 +// SPDX-License-Identifier: BSD-3-Clause
 +/*
 + * HMD Global Nokia 7.2 (DDV_sprout, "Daredevil")
@@ -112,6 +114,16 @@ index 000000000..be1186c28
 +			reg = <0x0 0x9d400000 0x0 0x23ff000>;
 +			no-map;
 +		};
++	};
++
++	/*
++	 * Not real hardware. The phone's dtbo partition holds an SDM636 overlay
++	 * that patches "tavil_snd" and an empty SDM660 one that targets
++	 * "slim_aud". The bootloader may apply either to our tree, and an
++	 * overlay with a missing target fails. This also needs symbols in the
++	 * DTB, see DTC_FLAGS in the Makefile.
++	 */
++	slim_aud: tavil_snd: dtbo-overlay-target {
 +	};
 +
 +	vph_pwr: vph-pwr-regulator {
