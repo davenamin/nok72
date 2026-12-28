@@ -45,10 +45,25 @@ pmbootstrap export
    `modemst2`, `fsg`, `fsc`, `pwinfo` and `elableinfo` partitions. All but
    `boot` and `dtbo` hold data specific to the phone, such as radio and display
    calibration, that cannot be downloaded again.
-2. Load the image without writing anything: `fastboot boot boot.img`. It is not
-   yet known whether this bootloader allows that.
-3. Good signs: the Nura splash or text on screen, or a new USB network device
-   on the computer.
+2. Try loading the image without writing anything: `fastboot boot boot.img`.
+   Forum reports disagree on whether the Nokia 7.2 supports this.
+3. If it is refused, write only the unused slot's boot partition. Find the
+   current slot with `fastboot getvar current-slot`. If it is `a`:
 
-Do not run `pmbootstrap flasher` until step 2 has been tried. It overwrites
+   ```sh
+   fastboot flash boot_b boot.img
+   fastboot set_active b
+   fastboot reboot
+   ```
+
+   To return to LineageOS, enter fastboot again and run
+   `fastboot set_active a`. Swap the letters if the current slot is `b`. This
+   leaves LineageOS and its data alone, but replaces whatever was in the other
+   slot's boot partition, so back that up in step 1 too. Not yet tried on this
+   phone.
+4. Good signs: the Nura splash or text on screen, or a new USB network device
+   on the computer. This image alone has no system to start, so stopping at an
+   error message still counts as success.
+
+Do not run `pmbootstrap flasher` until one of these has worked. It overwrites
 Android, including everything in internal storage.

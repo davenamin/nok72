@@ -58,6 +58,15 @@ Header version 0, page size 4096, kernel 0x8000, ramdisk 0x1000000, tags 0x100,
 device tree appended to the kernel. A/B slots: `boot`, `dtbo`, `system`,
 `vendor`, `vbmeta`. There is no separate recovery partition.
 
+These values match `BoardConfig.mk` in
+[TWRP's device files](https://github.com/TeamWin/android_device_nokia_DDV_sprout),
+which also give the second-stage address (0xf00000) and the `boot` partition
+size: 64 MiB, so a Nura boot image has to be smaller than that.
+
+[TWRP's page for this phone](https://twrp.me/nokia/nokia7.2.html) says to use
+`fastboot flash recovery`. That is generic text and cannot work here, because
+the phone has no recovery partition.
+
 Boot IDs: msm-id `0x13d 0`, board-id `8 0`. LineageOS 21 uses the same header
 layout as TWRP.
 
@@ -81,14 +90,17 @@ Both overlays apply to it with `fdtoverlay`, so `dtbo` should not need erasing.
 | Bluetooth | the phone's own `bluetooth` partition, not in LineageOS |
 | DSP libraries | the phone's own `dsp` partition, not in LineageOS |
 
-These are proprietary files and are not stored in this repository. LineageOS's
-vendor files are based on stock Android 10 build 2.340.
+These are proprietary files and are not stored in this repository. The
+September 2024 LineageOS build uses Nokia's own vendor partition from stock
+Android 10 build 2.340 (June 2020).
 
 The `pwinfo` partition holds Pixelworks display calibration for the individual
 phone. It cannot be downloaded again, so back it up.
 
 ## Open questions
 
+- Does `fastboot boot` work? One XDA user says no for this phone. The TWRP
+  thread installs with `fastboot flash boot` instead.
 - Is the bootloader framebuffer really 32-bit at 0x9d400000? The address comes
   from the vendor tree. The pixel format is assumed from the Redmi Note 7 and
   Nokia 6.1. A wrong format gives garbled colours or skewed text, not damage.
