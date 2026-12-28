@@ -3,8 +3,10 @@
 Work towards running [Nura](https://nura.eco) (formerly postmarketOS) on the
 HMD Global Nokia 7.2, codename `DDV_sprout` / "Daredevil".
 
-**Status: nothing here has been run on a phone yet.** The device tree compiles
-and passes the kernel's schema checks. Whether it boots is unknown.
+**Status: nothing here has been run on a phone yet.** The full image builds,
+and its kernel and startup system run in an emulator with a framebuffer like the
+phone's. That does not test any of the phone's own hardware, so whether it boots
+there is unknown.
 
 ## Contents
 
@@ -64,6 +66,12 @@ pmbootstrap export
 4. Good signs: the Nura splash or text on screen, or a new USB network device
    on the computer. This image alone has no system to start, so stopping at an
    error message still counts as success.
+
+For the first test, a debug image is more useful. It shows kernel messages and
+stops at a root shell instead of looking for a system. To make one, remove
+`quiet splash` from the boot image's command line and add
+`ignore_loglevel pmos.debug-shell`. If USB works, the computer gets a network
+device and `telnet 172.16.42.1` opens the shell.
 
 Do not run `pmbootstrap flasher` until one of these has worked. It overwrites
 Android, including everything in internal storage.
