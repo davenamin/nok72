@@ -12,7 +12,7 @@ changed=
 [ -f "$linux/APKBUILD" ] || { echo "no SDM660 kernel package in $1" >&2; exit 1; }
 [ -f "$config" ] || { echo "no kernel config at $config" >&2; exit 1; }
 
-for pkg in device-nokia-daredevil firmware-nokia-daredevil; do
+for pkg in device-nokia-daredevil firmware-nokia-daredevil firmware-nokia-daredevil-wifi; do
 	mkdir -p "$dev/$pkg"
 	cp "$here/pmaports/$pkg"/* "$dev/$pkg/"
 done

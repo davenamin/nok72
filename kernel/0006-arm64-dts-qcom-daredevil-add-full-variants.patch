@@ -1,13 +1,14 @@
 From: nok72 developers <nok72@example.invalid>
-Subject: [PATCH] arm64: dts: qcom: sdm660-nokia-daredevil: Add variants with GPU and charging
+Subject: [PATCH] arm64: dts: qcom: sdm660-nokia-daredevil: Add variants with more features
 
-Keep the variants that only have the display, to test it on its own.
+Add the GPU, charging, Wi-Fi and Bluetooth. Keep the variants that only have
+the display, to test it on its own.
 ---
- arch/arm64/boot/dts/qcom/Makefile                  |  4 ++
- .../boot/dts/qcom/sdm660-nokia-daredevil-full.dtsi | 54 ++++++++++++++++++++++
- .../dts/qcom/sdm660-nokia-daredevil-hlt-full.dts   |  7 +++
- .../qcom/sdm660-nokia-daredevil-tianma-full.dts    |  7 +++
- 4 files changed, 72 insertions(+)
+ arch/arm64/boot/dts/qcom/Makefile                  |   4 +
+ .../boot/dts/qcom/sdm660-nokia-daredevil-full.dtsi | 119 +++++++++++++++++++++
+ .../dts/qcom/sdm660-nokia-daredevil-hlt-full.dts   |   7 ++
+ .../qcom/sdm660-nokia-daredevil-tianma-full.dts    |   7 ++
+ 4 files changed, 137 insertions(+)
 
 diff --git a/arch/arm64/boot/dts/qcom/Makefile b/arch/arm64/boot/dts/qcom/Makefile
 index 2f5bf712b..77e0ca51d 100644
@@ -30,10 +31,10 @@ index 2f5bf712b..77e0ca51d 100644
  dtb-$(CONFIG_ARCH_QCOM)	+= sdm660-xiaomi-clover-plus.dtb
 diff --git a/arch/arm64/boot/dts/qcom/sdm660-nokia-daredevil-full.dtsi b/arch/arm64/boot/dts/qcom/sdm660-nokia-daredevil-full.dtsi
 new file mode 100644
-index 000000000..62ebc03b6
+index 000000000..0ad5859fb
 --- /dev/null
 +++ b/arch/arm64/boot/dts/qcom/sdm660-nokia-daredevil-full.dtsi
-@@ -0,0 +1,54 @@
+@@ -0,0 +1,119 @@
 +// SPDX-License-Identifier: BSD-3-Clause
 +/*
 + * Everything beyond a working screen on the Nokia 7.2. Kept apart so that the
@@ -72,6 +73,20 @@ index 000000000..62ebc03b6
 +	firmware-name = "a512_zap.mdt";
 +};
 +
++&blsp2_uart1 {
++	status = "okay";
++
++	bluetooth {
++		compatible = "qcom,wcn3990-bt";
++
++		vddio-supply = <&vreg_l13a_1p8>;
++		vddxo-supply = <&vreg_l9a_1p8>;
++		vddrf-supply = <&vreg_l6a_1p3>;
++		vddch0-supply = <&vreg_l19a_3p3>;
++		max-speed = <3200000>;
++	};
++};
++
 +&pm660_charger {
 +	monitored-battery = <&battery>;
 +
@@ -86,6 +101,57 @@ index 000000000..62ebc03b6
 +};
 +
 +&pm660_rradc {
++	status = "okay";
++};
++
++/*
++ * The Wi-Fi part of the WCN3990 runs its firmware on the modem processor. The
++ * modem's files are read from the phone's own modem partition.
++ */
++&remoteproc_mss {
++	firmware-name = "mba.mbn", "modem.mdt";
++
++	status = "okay";
++};
++
++/* Only used by the WCN3990. The limits satisfy the vendor's Wi-Fi and Bluetooth drivers. */
++&rpm_requests {
++	regulators-1 {
++		vreg_l5a_0p848: l5 {
++			regulator-min-microvolt = <848000>;
++			regulator-max-microvolt = <848000>;
++			regulator-enable-ramp-delay = <250>;
++		};
++
++		vreg_l6a_1p3: l6 {
++			regulator-min-microvolt = <1304000>;
++			regulator-max-microvolt = <1370000>;
++			regulator-enable-ramp-delay = <250>;
++			regulator-allow-set-load;
++		};
++
++		vreg_l9a_1p8: l9 {
++			regulator-min-microvolt = <1800000>;
++			regulator-max-microvolt = <1900000>;
++			regulator-enable-ramp-delay = <250>;
++			regulator-allow-set-load;
++		};
++
++		vreg_l19a_3p3: l19 {
++			regulator-min-microvolt = <3312000>;
++			regulator-max-microvolt = <3400000>;
++			regulator-enable-ramp-delay = <250>;
++			regulator-allow-set-load;
++		};
++	};
++};
++
++&wifi {
++	vdd-0.8-cx-mx-supply = <&vreg_l5a_0p848>;
++	vdd-1.8-xo-supply = <&vreg_l9a_1p8>;
++	vdd-1.3-rfa-supply = <&vreg_l6a_1p3>;
++	vdd-3.3-ch0-supply = <&vreg_l19a_3p3>;
++
 +	status = "okay";
 +};
 diff --git a/arch/arm64/boot/dts/qcom/sdm660-nokia-daredevil-hlt-full.dts b/arch/arm64/boot/dts/qcom/sdm660-nokia-daredevil-hlt-full.dts

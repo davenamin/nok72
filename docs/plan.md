@@ -43,7 +43,15 @@ This is what their wiki pages say. Newer work outside Nura is noted below.
    slots. Nura reads Wi-Fi, modem and graphics firmware from these partitions in
    the slot it started from. If the second slot is empty, those parts will fail
    there for no visible reason.
-5. In LineageOS, check whether calls show as VoLTE. If the operator has no 2G or
+5. Look at the names of the Wi-Fi calibration files, with "Rooted debugging" on
+   in LineageOS's developer options. `bdwlan.bin` and some `bdwlan.b..` files are
+   expected ([why](hardware.md#wi-fi-and-bluetooth)):
+
+   ```sh
+   adb root
+   adb shell ls /vendor/firmware_mnt/image/ | grep -i bdwlan
+   ```
+6. In LineageOS, check whether calls show as VoLTE. If the operator has no 2G or
    3G left, calls in Nura would need VoLTE too.
 
 ## Stage 1: first boot (phone needed)
@@ -84,8 +92,8 @@ separately, so a fault in one does not hide behind another.
 | **Graphics (GPU)** | Kernel and Mesa support, used by all sister phones. Firmware is on the phone's `vendor` partition and in a Nura package. | **Built**, untested on the phone ([details](hardware.md#graphics)) | very |
 | **Battery level** | Driver for the PM660 gauge | **Built**, untested on the phone ([details](hardware.md#battery-and-charging)) | very |
 | **Charging** | Driver for the PM660 charger. No second charger chip to handle. | **Built**, untested on the phone. Nokia's temperature limits needed a small driver change. | likely |
-| **Wi-Fi** | Driver and services. Firmware is on the phone. | Device tree entries. A board file, `board-2.bin`, may have to be made from the phone's own data. | likely |
-| **Bluetooth** | Driver. Firmware is on the phone. | Device tree entry | likely |
+| **Wi-Fi** | Driver and services. Firmware is on the phone. | **Built**, untested on the phone. The calibration file is made on the phone from its own data ([details](hardware.md#wi-fi-and-bluetooth)). | likely |
+| **Bluetooth** | Driver. Firmware is on the phone. | **Built**, untested on the phone | likely |
 | **Vibration, status LED, flashlight** | Drivers | Device tree entries, values known | very |
 | **Headphones, earpiece, microphones** | Driver for the same sound chip | Sound entry plus a routing file, both from the Redmi Note 7 | likely |
 | **Loudspeaker** | A simple amplifier switched on by gpio64, fed from the headphone output | The routing for it. Simpler than the Mi A2, whose amplifier needs its own driver. | likely |
@@ -137,7 +145,7 @@ Without the phone, in this order:
 
 1. Graphics (built)
 2. Battery level and charging (built)
-3. Wi-Fi and Bluetooth
+3. Wi-Fi and Bluetooth (built)
 4. Sound
 5. Vibration, LED, flashlight
 6. The short start-up list as a backup for the display

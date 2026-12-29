@@ -1,0 +1,45 @@
+maintainer="nok72 developers <nok72@example.invalid>"
+pkgname=firmware-nokia-daredevil-wifi
+pkgver=1
+pkgrel=0
+pkgdesc="Wi-Fi set-up for the HMD Global Nokia 7.2, using the calibration data on the phone"
+url="https://postmarketos.org"
+arch="aarch64"
+license="MIT"
+depends="msm-firmware-loader"
+makedepends="qca-swiss-army-knife"
+subpackages="$pkgname-openrc $pkgname-systemd"
+install="$pkgname-openrc.post-install"
+options="!check !archcheck !tracedeps pmb:cross-native"
+source="
+	80-msm-wifi-board-file.preset
+	msm-wifi-board-file.initd
+	msm-wifi-board-file.service
+	msm-wifi-board-file.sh
+"
+
+build() {
+	cd "$srcdir"
+	# Only describes what the Wi-Fi firmware can do, the firmware itself is on
+	# the phone. Same as for the other SDM660 phones.
+	ath10k-fwencoder --create \
+		--features=wowlan,no-nwifi-decap-4addr-padding,allows-mesh-bcast,mgmt-tx-by-ref,non-bmi,single-chan-info-per-channel \
+		--set-wmi-op-version=tlv --set-htt-op-version=tlv \
+		--set-fw-api=5
+}
+
+package() {
+	cd "$srcdir"
+	install -Dm644 firmware-5.bin -t "$pkgdir"/usr/lib/firmware/ath10k/WCN3990/hw1.0/
+	install -Dm755 msm-wifi-board-file.sh -t "$pkgdir"/usr/bin/
+	install -Dm755 msm-wifi-board-file.initd "$pkgdir"/etc/init.d/msm-wifi-board-file
+	install -Dm644 msm-wifi-board-file.service -t "$pkgdir"/usr/lib/systemd/system/
+	install -Dm644 80-msm-wifi-board-file.preset -t "$pkgdir"/usr/lib/systemd/system-preset/
+}
+
+sha512sums="
+f3fddb036df5073726d813119c0eeab00a0f441cd8866b701f962ee5a01c39b35d85817e5a10cfdbdd4e217f6935a1ebdd74a3cfc3b9dd906e3ef099d367e14d  80-msm-wifi-board-file.preset
+77e62f450b5a71b7b6e6ffeb11132c86b4f4e3a8306f52593e222cb027d35ccfdd5fe9d11f316efb87982245b7799e13100e81c54dcfeab48057e29a607ee92a  msm-wifi-board-file.initd
+c31ae0c958fca265bd863fa0fb0b6bd584bac8ff7912be1cdf7b6a8acad99ef32b3fc204ca6e139e2515f462eb52ec0922988719c553dc2aa05deee9546f2638  msm-wifi-board-file.service
+d6aaffd311554798901a17c3d11f0e52b1751cf117261a614b5b0e95ea3a7dbb7ba56bfaa40881e9c30b8e114963770b6fad285aabef1fb16cf30be674d5f269  msm-wifi-board-file.sh
+"

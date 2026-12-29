@@ -23,6 +23,7 @@ there is unknown.
 | `tools/get-touch-firmware.py` | Extracts the touch firmware from HMD's source again |
 | `pmaports/device-nokia-daredevil/` | Nura device package |
 | `pmaports/firmware-nokia-daredevil/` | Touch firmware package |
+| `pmaports/firmware-nokia-daredevil-wifi/` | Prepares the phone's own Wi-Fi calibration data for the driver |
 | `tools/install-overlay.sh` | Adds the patches and packages to a pmaports checkout |
 | `tools/build-dtb.sh` | Compiles the device tree on its own (the kernel tree needs patch 0002) |
 | `tools/backup-partitions.py` | Copies the phone's partitions to a computer |
@@ -37,9 +38,9 @@ there is unknown.
 Screen, internal storage, microSD, buttons, USB networking to a computer, and
 touch on one of the two panel versions.
 
-Graphics acceleration, battery level and charging are in the separate `-full`
-choices. Left off for now: modem, Wi-Fi, Bluetooth, audio, cameras, sensors, NFC
-and fingerprint.
+Graphics acceleration, battery level, charging, Wi-Fi and Bluetooth are in the
+separate `-full` choices. Left off for now: calls and mobile data, audio,
+cameras, sensors, NFC and fingerprint.
 
 **Without `-full`, Linux does not manage charging.** Charge in LineageOS then.
 
@@ -188,6 +189,35 @@ charge.** Any USB cable charges it, also the one to the computer.
 Until a full charge has gone well, do not leave the phone charging in Nura
 unattended. More in the [hardware notes](docs/hardware.md#battery-and-charging).
 
+## Wi-Fi and Bluetooth
+
+Both are in the `-full` variants and have not run on a phone yet. Their firmware
+and calibration data are read from the phone's own `modem` and `bluetooth`
+partitions in the slot that is running, so neither may be empty. The Wi-Fi
+firmware runs on the modem processor, so the modem now starts too. Nura is set
+to only read its storage, never to write it. **Still, make the
+[backup](docs/backup.md) before the first start of a `-full` variant.**
+
+Give the phone a minute after starting, then check:
+
+```sh
+cat /sys/class/remoteproc/*/name /sys/class/remoteproc/*/state
+sudo ls -l /run/msm-firmware-loader/target/ath10k/WCN3990/hw1.0/
+sudo dmesg | grep -iE 'ath10k|remoteproc|q6v5|bluetooth|qca'
+ip link show wlan0
+sudo btmgmt info
+```
+
+| What you see | What it means |
+|---|---|
+| The modem's state is not `running` | Wi-Fi cannot work yet, start with this |
+| No `board-2.bin` in the folder | The calibration files were not found, see `sudo /usr/bin/msm-wifi-board-file.sh` |
+| `failed to fetch board data for ...` | None of the files is for the board number in that message |
+| `Direct firmware load for qca/... failed` | The `bluetooth` partition is empty or has other files |
+
+The phone gets other Wi-Fi and Bluetooth addresses than in Android. More in the
+[hardware notes](docs/hardware.md#wi-fi-and-bluetooth).
+
 ## Touch
 
 The touch driver has not run on a phone yet. It needs the full system installed
@@ -202,7 +232,7 @@ published it inside its [kernel source][hmd]. `tools/get-touch-firmware.py`
 extracts the identical file from there.
 
 The graphics firmware is not in this repository: one part is a Nura package, the
-other is read from the phone. Wi-Fi and modem will need more once they are
-enabled.
+other is read from the phone. The Wi-Fi, Bluetooth and modem firmware is also read
+from the phone.
 
 [hmd]: https://github.com/HMD-OSS-Archive/android_kernel_nokia_7.2

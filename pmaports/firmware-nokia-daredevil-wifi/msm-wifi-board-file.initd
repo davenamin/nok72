@@ -1,0 +1,15 @@
+#!/sbin/openrc-run
+
+name="msm-wifi-board-file"
+description="Prepare Wi-Fi calibration data from the modem partition"
+
+depend() {
+	after msm-firmware-loader msm-firmware-loader-unpack
+	before rmtfs
+}
+
+start() {
+	ebegin "Preparing Wi-Fi calibration data"
+	/usr/bin/msm-wifi-board-file.sh
+	eend $?
+}

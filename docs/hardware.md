@@ -25,7 +25,7 @@ The image holds two trees, SDM660 and SDM636. The SDM660 one applies here.
 | SAR sensor | `abov_sar` on I2C `c1b7000`, address 0x20 | not checked |
 | Fingerprint | Sunwave, Silead or CDFinger; IRQ gpio72, reset gpio20 | no |
 | Cameras | S5KGM1SP rear, S5K3T1SP front, HI846 or GC8034 wide, HI556 | HI846 only; HI556 has a driver without device tree support |
-| Wi-Fi, Bluetooth | WCN3990 | yes, needs firmware from the phone |
+| Wi-Fi, Bluetooth | WCN3990 | yes, [in the `-full` variants](#wi-fi-and-bluetooth) |
 | microSD | card detect gpio54 | yes |
 | Keys | power; volume down on PMIC reset line; volume up on PM660L gpio7; gpio75 and gpio113 also set up as keys | yes |
 
@@ -243,6 +243,52 @@ Sources: the `qcom,qpnp-smb2`, `qpnp,fg` and `qcom,battery-data` nodes in the
 phone's device tree, and `qpnp-smb2.c` and `qpnp-fg-gen3.c` in [HMD's kernel
 source](https://github.com/HMD-OSS-Archive/android_kernel_nokia_7.2).
 
+## Wi-Fi and Bluetooth
+
+One chip, the WCN3990, does both. Bluetooth is connected to a serial port. The
+Wi-Fi firmware runs on the modem processor, so Wi-Fi needs the modem to start.
+Power supplies, serial port and memory areas in Nokia's device tree are the same
+as in the sister phones that have working device trees. The lowest voltages here
+are the ones that Nokia's drivers ask for.
+
+| Supply | Used for | Voltage |
+|---|---|---|
+| PM660 L5 | Wi-Fi | 0.848 V |
+| PM660 L6 | Wi-Fi and Bluetooth radio | 1.304 to 1.37 V |
+| PM660 L9 | clock | 1.8 to 1.9 V |
+| PM660 L19 | amplifier | 3.312 to 3.4 V |
+
+**Calibration data.** The Wi-Fi firmware reports a board number, and the driver
+has to answer with the matching data. Android keeps one `bdwlan` file per board
+number in the `modem` partition. The mainline driver wants all of them in one
+file, `board-2.bin`. For the sister phones someone made that file and put it
+online. Here `msm-wifi-board-file.sh` makes it on the phone at every start:
+
+- It takes the files from the partition that is already mounted by
+  `msm-firmware-loader`, so none of Nokia's files are in this repository and they
+  always belong to this phone.
+- It uses the same rule as Android's `cnss-daemon`: `bdwlan.bXX` or `bdwlan.XXX`
+  for a board number, `bdwlan.bin` for 0xff.
+- Unlike Android it writes the numbers without leading zeros, because the driver
+  does.
+
+Tested with the 25 calibration files of the Redmi Note 7 and of the Mi A2: the
+result holds the same names and data as the published `board-2.bin`. In an
+emulator with a made-up `modem` partition, Nura's firmware loader and the search
+code of the kernel driver, all 25 were found unchanged. With an empty partition
+the script says so and the start-up goes on. **Nokia's own files have not been
+seen yet**, because LineageOS does not include them. The script expects the usual
+names.
+
+**Modem storage.** The modem asks Linux to read and write its partitions
+(`modemst1`, `modemst2`, `fsg`, `fsc`). Nura's `rmtfs` runs with `-r`, which
+keeps changes in memory and leaves the partitions alone.
+
+**Addresses.** Nura's `bootmac` makes the Wi-Fi and Bluetooth addresses from the
+phone's serial number, so they stay the same but differ from Android's. If the
+bootloader does not pass on the serial number, they change with every new
+installation. A router that only lets in known addresses needs the new one.
+
 ## Modem
 
 [cherniy-exe/sdm660-modem](https://github.com/cherniy-exe/sdm660-modem) (Russian)
@@ -284,7 +330,7 @@ Both overlays apply to it with `fdtoverlay`, so `dtbo` should not need erasing.
 | Iris 3 bridge (`iris3.fw`, `HLT-iris3.fw`) | same |
 | Himax touch (`Himax_firmware.bin`) | same |
 | NFC (`sec_s3nrn82_firmware.bin`) | same |
-| Modem and Wi-Fi | the phone's own `modem` partition, not in LineageOS |
+| Modem, Wi-Fi and its calibration data | the phone's own `modem` partition, not in LineageOS |
 | Bluetooth | the phone's own `bluetooth` partition, not in LineageOS |
 | DSP libraries | the phone's own `dsp` partition, not in LineageOS |
 
