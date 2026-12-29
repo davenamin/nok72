@@ -121,6 +121,19 @@ file beside it. Those pulse a GPIO whose number is never set in this kernel, so
 they would drive GPIO 0 instead. If the screen stays black, hold power to
 restart.
 
+### Testing the short start-up from LineageOS
+
+Not yet tried. This tests the [short list](iris.md) that sends the picture
+through the Iris without enhancement. Root access and `debugfs` are as in the
+test above. A reboot restores the normal mode.
+
+```sh
+echo 1 > /sys/kernel/debug/iris/iris_cont_splash
+# turn the screen off and on with the power button, then look at the picture
+dmesg | grep -i 'cont splash'                   # "enter" and "exit cont splash"
+echo 3 > /sys/kernel/debug/iris/iris_cont_splash   # then screen off and on again
+```
+
 ## Differences from the Nokia 6.1 (`nokia-pl2`)
 
 The 6.1 is already in Nura and is the closest template, but these differ:

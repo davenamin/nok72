@@ -11,10 +11,10 @@ goes through the chip.
 
 ## Summary
 
-Nokia's setup table has about 3,150 register writes per panel, but most are for
+Nokia's setup table has 2,869 register writes per panel, but most are for
 picture enhancement. The table also has a short start-up list that leaves
-enhancement out. Nokia's code calls it "minimum light up" and uses it for
-debugging. With the link setup sent before it, it is 168 writes:
+enhancement out; normally Nokia's driver sends [a longer one](#the-full-list).
+With the link setup sent before it, the short list is 168 writes:
 
 | Group | Writes | Meaning |
 |---|---|---|
@@ -32,6 +32,15 @@ So 106 writes are explained, 50 are fixed values that can be copied, and
 
 Nokia's two panels need almost the same table. Of all the writes, only 11
 differ: the picture timings, and three values that depend on them.
+
+The short list is probably what already lights the panel at every start:
+
+- Comments in the table mark the entries that only this list uses with "lk", the
+  name of the bootloader.
+- Nokia's code calls the result "minimum light up". It gives the same state to a
+  screen that the bootloader left on.
+
+This can be [tried from LineageOS](hardware.md#testing-the-short-start-up-from-lineageos).
 
 ## How this was checked
 
@@ -287,6 +296,32 @@ what the two packets are for:
 
 So the bypass numbers are no longer unexplained. Whether the bypass works on
 this phone can still only be seen on the phone.
+
+## The full list
+
+In normal use Nokia's driver sends a list of 94 steps instead of the short one.
+With the link setup that is 1,430 writes. The rest of the table holds
+alternatives: other sharpness and contrast levels, HDR modes, and so on.
+
+| Part | Writes | Compared with the short list |
+|---|---|---|
+| System, receiver, transmitter, timing | 82 | Same, plus two writes for power domains |
+| Display port, compression | 68 | Same settings, plus one switch in each compression block |
+| Input | 44 | Same basic settings, except one bit in `f0240004` (`1e`, not `1c`); adds colour conversion |
+| Enhancement, backlight signal | 1,068 | Not in the short list, apart from five writes |
+| Copying (DMA) | 168 | Not in the short list |
+
+- Between the two panels only nine of these writes differ, all in the timing.
+- Most writes do not go to the registers themselves but to memory in the chip,
+  at `f003xxxx`. The DMA block then copies them into place.
+- Eleven steps load colour and contrast tables that are not in the kernel
+  source. Nokia's driver reads them from a file, `iris3.fw`, or
+  `HLT-iris3.fw` for the HLT panel.
+- Most enhancement values are named only by step ("lce: level 0",
+  "peaking2d: init"). The single registers have not been worked out.
+
+So the full list could be replayed without understanding all of it, but it needs
+that extra file, and it mainly adds picture enhancement.
 
 ## Not explained
 
