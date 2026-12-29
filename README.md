@@ -111,7 +111,8 @@ Android, including everything in internal storage.
 ## Native display
 
 Try this only after `safe` has booted. Choose `tianma` or `hlt` in
-`pmbootstrap init`, build again, and start the image the same way. If the screen
+`pmbootstrap init`, build with `pmbootstrap install --zap` so that nothing of
+the earlier choice is left, and start the image the same way. If the screen
 stays black, USB networking may still work, and `dmesg` there shows what went
 wrong. To go back, hold the power button to restart, then return to the other
 slot as above. How it works and what has been checked is in the
