@@ -1,0 +1,29 @@
+maintainer="nok72 developers <nok72@example.invalid>"
+pkgname=alsa-ucm-conf-nokia-daredevil
+pkgver=1
+pkgrel=0
+pkgdesc="Sound settings for the HMD Global Nokia 7.2"
+url="https://postmarketos.org"
+arch="noarch"
+license="BSD-3-Clause"
+depends="alsa-ucm-conf-qcom-sdm660"
+options="!check !archcheck !tracedeps"
+source="
+	HiFi.conf
+	daredevil.conf
+"
+
+package() {
+	cd "$srcdir"
+	install -Dm644 HiFi.conf daredevil.conf \
+		-t "$pkgdir"/usr/share/alsa/ucm2/Nokia/daredevil/
+	# The name is the sound card's name in the device tree
+	mkdir -p "$pkgdir"/usr/share/alsa/ucm2/conf.d/sdm660
+	ln -s ../../Nokia/daredevil/daredevil.conf \
+		"$pkgdir/usr/share/alsa/ucm2/conf.d/sdm660/Nokia 7.2.conf"
+}
+
+sha512sums="
+83552901d94cf333bfec56add42dbfd9409c413f044b3a99dad89267f2628f00edd7e0f1be46db5af6053feb4d12bdd4eecd60ae62d3f97e7f4096181f89886f  HiFi.conf
+f216bad418fde6fd4f8911ee305fb92432144633afa714440facf2e32ee6bbb35a20cb01af6d3b2c197bc85df2127c77b97771a7e5e58bb17858f5bbbbd813a8  daredevil.conf
+"

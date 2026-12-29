@@ -1,0 +1,171 @@
+From: nok72 developers <nok72@example.invalid>
+Subject: [PATCH] ASoC: codecs: aw8738: Support boards with one of two amplifiers
+
+The Nokia 7.2 is made with either an Awinic AW87318 or an amplifier by Will
+Semiconductor. Both are set up with pulses on one pin, but need a different
+number of them. A second pin tells which one it is.
+
+The vendor driver means to read that pin, but gives up if requesting it
+succeeds, so it may use the number for the wrong amplifier.
+
+Also send the pulses without interruption, as a long gap can change what the
+amplifier counts, and with that its power limit.
+
+Also document the properties for pin switches and widgets, which the sound
+card driver for this SoC already supports.
+---
+ .../devicetree/bindings/sound/awinic,aw8738.yaml   | 16 ++++++
+ .../devicetree/bindings/sound/qcom,sm8250.yaml     |  8 +++
+ sound/soc/codecs/aw8738.c                          | 57 +++++++++++++++++++---
+ 3 files changed, 74 insertions(+), 7 deletions(-)
+
+diff --git a/Documentation/devicetree/bindings/sound/awinic,aw8738.yaml b/Documentation/devicetree/bindings/sound/awinic,aw8738.yaml
+index bc6c6b172..e7dc912df 100644
+--- a/Documentation/devicetree/bindings/sound/awinic,aw8738.yaml
++++ b/Documentation/devicetree/bindings/sound/awinic,aw8738.yaml
+@@ -34,8 +34,24 @@ properties:
+     minimum: 1
+     maximum: 7
+ 
++  vendor-gpios:
++    description:
++      Input that tells which of two amplifiers is fitted, for boards that are
++      made with either. It is active if it is the one that awinic,mode is for.
++    maxItems: 1
++
++  awinic,alternate-mode:
++    description: Operation mode for the other amplifier, if vendor-gpios is inactive
++    $ref: /schemas/types.yaml#/definitions/uint32
++    minimum: 1
++    maximum: 8
++
+   sound-name-prefix: true
+ 
++dependencies:
++  vendor-gpios: [ "awinic,alternate-mode" ]
++  awinic,alternate-mode: [ vendor-gpios ]
++
+ required:
+   - compatible
+   - mode-gpios
+diff --git a/Documentation/devicetree/bindings/sound/qcom,sm8250.yaml b/Documentation/devicetree/bindings/sound/qcom,sm8250.yaml
+index 1d7f2ae4d..870025209 100644
+--- a/Documentation/devicetree/bindings/sound/qcom,sm8250.yaml
++++ b/Documentation/devicetree/bindings/sound/qcom,sm8250.yaml
+@@ -69,6 +69,14 @@ properties:
+     $ref: /schemas/types.yaml#/definitions/string
+     description: User visible long sound card name
+ 
++  pin-switches:
++    description: List of widget names for which pin switches should be created.
++    $ref: /schemas/types.yaml#/definitions/string-array
++
++  widgets:
++    description: User specified audio sound widgets.
++    $ref: /schemas/types.yaml#/definitions/non-unique-string-array
++
+ patternProperties:
+   ".*-dai-link$":
+     description:
+diff --git a/sound/soc/codecs/aw8738.c b/sound/soc/codecs/aw8738.c
+index 0fe8af160..25dccafab 100644
+--- a/sound/soc/codecs/aw8738.c
++++ b/sound/soc/codecs/aw8738.c
+@@ -1,6 +1,8 @@
+ // SPDX-License-Identifier: GPL-2.0-only
+ 
++#include <linux/delay.h>
+ #include <linux/gpio/consumer.h>
++#include <linux/irqflags.h>
+ #include <linux/module.h>
+ #include <linux/regulator/consumer.h>
+ #include <sound/soc.h>
+@@ -10,21 +12,41 @@ struct aw8738_priv {
+ 	unsigned int mode;
+ };
+ 
+-static int aw8738_drv_event(struct snd_soc_dapm_widget *w,
+-			    struct snd_kcontrol *kcontrol, int event)
++static void aw8738_send_pulses(struct aw8738_priv *aw)
+ {
+-	struct snd_soc_component *c = snd_soc_dapm_to_component(w->dapm);
+-	struct aw8738_priv *aw = snd_soc_component_get_drvdata(c);
++	unsigned long flags;
+ 	int i;
+ 
+-	switch (event) {
+-	case SND_SOC_DAPM_POST_PMU:
++	if (gpiod_cansleep(aw->gpiod_mode)) {
+ 		for (i = 0; i < aw->mode; i++) {
+ 			gpiod_set_value_cansleep(aw->gpiod_mode, 0);
+ 			udelay(2);
+ 			gpiod_set_value_cansleep(aw->gpiod_mode, 1);
+ 			udelay(2);
+ 		}
++		return;
++	}
++
++	/* If a pulse gets too long, the amplifier starts to count again */
++	local_irq_save(flags);
++	for (i = 0; i < aw->mode; i++) {
++		gpiod_set_value(aw->gpiod_mode, 0);
++		udelay(2);
++		gpiod_set_value(aw->gpiod_mode, 1);
++		udelay(2);
++	}
++	local_irq_restore(flags);
++}
++
++static int aw8738_drv_event(struct snd_soc_dapm_widget *w,
++			    struct snd_kcontrol *kcontrol, int event)
++{
++	struct snd_soc_component *c = snd_soc_dapm_to_component(w->dapm);
++	struct aw8738_priv *aw = snd_soc_component_get_drvdata(c);
++
++	switch (event) {
++	case SND_SOC_DAPM_POST_PMU:
++		aw8738_send_pulses(aw);
+ 		msleep(40);
+ 		break;
+ 	case SND_SOC_DAPM_PRE_PMD:
+@@ -61,7 +83,9 @@ static const struct snd_soc_component_driver aw8738_component_driver = {
+ static int aw8738_probe(struct platform_device *pdev)
+ {
+ 	struct device *dev = &pdev->dev;
++	struct gpio_desc *gpiod_vendor;
+ 	struct aw8738_priv *aw;
++	const char *mode;
+ 	int ret;
+ 
+ 	aw = devm_kzalloc(dev, sizeof(*aw), GFP_KERNEL);
+@@ -74,10 +98,29 @@ static int aw8738_probe(struct platform_device *pdev)
+ 		return dev_err_probe(dev, PTR_ERR(aw->gpiod_mode),
+ 				     "Failed to get 'mode' gpio");
+ 
+-	ret = device_property_read_u32(dev, "awinic,mode", &aw->mode);
++	/* Some boards use one of two amplifiers, and have a pin to tell which */
++	gpiod_vendor = devm_gpiod_get_optional(dev, "vendor", GPIOD_IN);
++	if (IS_ERR(gpiod_vendor))
++		return dev_err_probe(dev, PTR_ERR(gpiod_vendor),
++				     "Failed to get 'vendor' gpio");
++
++	mode = "awinic,mode";
++	if (gpiod_vendor) {
++		ret = gpiod_get_value_cansleep(gpiod_vendor);
++		if (ret < 0)
++			return dev_err_probe(dev, ret,
++					     "Failed to read 'vendor' gpio");
++		if (!ret)
++			mode = "awinic,alternate-mode";
++	}
++
++	ret = device_property_read_u32(dev, mode, &aw->mode);
+ 	if (ret)
+ 		return -EINVAL;
+ 
++	if (gpiod_vendor)
++		dev_info(dev, "using mode %u from %s\n", aw->mode, mode);
++
+ 	return devm_snd_soc_register_component(&pdev->dev,
+ 					       &aw8738_component_driver,
+ 					       NULL, 0);

@@ -95,8 +95,8 @@ separately, so a fault in one does not hide behind another.
 | **Wi-Fi** | Driver and services. Firmware is on the phone. | **Built**, untested on the phone. The calibration file is made on the phone from its own data ([details](hardware.md#wi-fi-and-bluetooth)). | likely |
 | **Bluetooth** | Driver. Firmware is on the phone. | **Built**, untested on the phone | likely |
 | **Vibration, status LED, flashlight** | Drivers | Device tree entries, values known | very |
-| **Headphones, earpiece, microphones** | Driver for the same sound chip | Sound entry plus a routing file, both from the Redmi Note 7 | likely |
-| **Loudspeaker** | A simple amplifier switched on by gpio64, fed from the headphone output | The routing for it. Simpler than the Mi A2, whose amplifier needs its own driver. | likely |
+| **Headphones, earpiece, microphones** | Driver for the same sound chip | **Built**, untested on the phone ([details](hardware.md#sound)) | likely |
+| **Loudspeaker** | A simple amplifier switched on by gpio64, fed from the headphone output | **Built**, untested on the phone. There are two versions of the amplifier, which needed a small driver change. | likely |
 | **Video decoding** | Driver. Firmware is on the phone's `modem` partition, and Nura's firmware loader puts it where the driver looks. | Device tree entry | fair |
 
 **Charging is a safety matter.** The limits must be Nokia's, and the first charge
@@ -146,7 +146,7 @@ Without the phone, in this order:
 1. Graphics (built)
 2. Battery level and charging (built)
 3. Wi-Fi and Bluetooth (built)
-4. Sound
+4. Sound (built)
 5. Vibration, LED, flashlight
 6. The short start-up list as a backup for the display
 

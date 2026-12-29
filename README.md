@@ -18,12 +18,14 @@ there is unknown.
 | `kernel/0003-*.patch` | Driver for the FocalTech touch controller |
 | `kernel/0004-*.patch` | Driver for both display panels |
 | `kernel/0005-*.patch` | The device trees with native display |
-| `kernel/0006-*.patch` | The `-full` device trees, which add graphics acceleration and charging |
+| `kernel/0006-*.patch` | The `-full` device trees, which add graphics acceleration, charging, sound, Wi-Fi and Bluetooth |
 | `kernel/0007-*.patch` | Makes the battery gauge driver set the temperature limits for charging |
+| `kernel/0008-*.patch` | Lets the speaker amplifier driver handle both amplifiers that Nokia used |
 | `tools/get-touch-firmware.py` | Extracts the touch firmware from HMD's source again |
 | `pmaports/device-nokia-daredevil/` | Nura device package |
 | `pmaports/firmware-nokia-daredevil/` | Touch firmware package |
 | `pmaports/firmware-nokia-daredevil-wifi/` | Prepares the phone's own Wi-Fi calibration data for the driver |
+| `pmaports/alsa-ucm-conf-nokia-daredevil/` | Sound settings: volumes, and what to switch on for each output |
 | `stock/` | Files from Nokia's original software, for reference and tests ([more](stock/README.md)) |
 | `tools/install-overlay.sh` | Adds the patches and packages to a pmaports checkout |
 | `tools/build-dtb.sh` | Compiles the device tree on its own (the kernel tree needs patch 0002) |
@@ -39,9 +41,9 @@ there is unknown.
 Screen, internal storage, microSD, buttons, USB networking to a computer, and
 touch on one of the two panel versions.
 
-Graphics acceleration, battery level, charging, Wi-Fi and Bluetooth are in the
-separate `-full` choices. Left off for now: calls and mobile data, audio,
-cameras, sensors, NFC and fingerprint.
+Graphics acceleration, battery level, charging, sound, Wi-Fi and Bluetooth are in
+the separate `-full` choices. Left off for now: calls and mobile data, cameras,
+sensors, NFC and fingerprint.
 
 **Without `-full`, Linux does not manage charging.** Charge in LineageOS then.
 
@@ -55,7 +57,7 @@ only the display setup differs.
 | `safe` | Keeps the picture the bootloader set up. Works with either panel. The screen will probably not come back after being turned off. | Tianma panel only |
 | `tianma` | Native, for the Tianma panel | yes |
 | `hlt` | Native, for the HLT panel | no |
-| `tianma-full`, `hlt-full` | Same as above, plus graphics acceleration, battery level and charging | same |
+| `tianma-full`, `hlt-full` | Same as above, plus graphics acceleration, battery level, charging, sound, Wi-Fi and Bluetooth | same |
 
 **Start with `safe`.** The others rely on a mode of the display chip that
 Nokia does not use, so they may give a black screen. The
@@ -189,6 +191,52 @@ charge.** Any USB cable charges it, also the one to the computer.
 
 Until a full charge has gone well, do not leave the phone charging in Nura
 unattended. More in the [hardware notes](docs/hardware.md#battery-and-charging).
+
+## Sound
+
+Loudspeaker, earpiece, headphones, the microphone and the one on a headset are in
+the `-full` variants and have not run on a phone yet. The audio processor's
+firmware is read from the phone's own `modem` partition. Calls do not work, so the
+earpiece only plays what other programs play.
+
+Check first that the sound card is there:
+
+```sh
+cat /proc/asound/cards
+sudo dmesg | grep -iE 'adsp|q6|aw8738|snd'
+```
+
+The first command should show `Nokia 7.2`. `using mode 3` or `using mode 8` in the
+second says which of two speaker amplifiers the phone has.
+
+**Start quietly.** The volumes and the amplifier's power setting are Nokia's, but
+the part of Android that protects the speaker is missing. So turn the volume down
+to about a quarter, play a voice recording, and go up slowly. Stop if it crackles.
+For the same reason do not have headphones on when you try them for the first time.
+
+On a system without a desktop, this plays a quiet tone on the speaker:
+
+```sh
+sudo apk add alsa-utils sox
+sox -n -r 48000 -b 16 -c 1 /tmp/tone.wav synth 3 sine 440 vol 0.05
+sudo alsaucm -c hw:0 set _verb HiFi set _enadev Speaker
+sudo aplay -D hw:0,0 /tmp/tone.wav
+```
+
+The other names for `Speaker` are `Earpiece` and `Headphones`. The last needs a
+file with two channels (`-c 2`). To record five seconds with the microphone:
+
+```sh
+sudo alsaucm -c hw:0 set _verb HiFi set _enadev Mic
+sudo arecord -D hw:0,1 -f S16_LE -r 48000 -c 1 -d 5 /tmp/voice.wav
+```
+
+| What you see | What it means |
+|---|---|
+| No sound card, and the `adsp` in `/sys/class/remoteproc/*/name` is not `running` | The audio processor's firmware was not found |
+| Headphones work, the speaker is silent | The amplifier. Please note which `mode` it said. |
+
+More in the [hardware notes](docs/hardware.md#sound).
 
 ## Wi-Fi and Bluetooth
 

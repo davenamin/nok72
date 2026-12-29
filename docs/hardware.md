@@ -25,6 +25,7 @@ The image holds two trees, SDM660 and SDM636. The SDM660 one applies here.
 | SAR sensor | `abov_sar` on I2C `c1b7000`, address 0x20 | not checked |
 | Fingerprint | Sunwave, Silead or CDFinger; IRQ gpio72, reset gpio20 | no |
 | Cameras | S5KGM1SP rear, S5K3T1SP front, HI846 or GC8034 wide, HI556 | HI846 only; HI556 has a driver without device tree support |
+| Sound | PM660L sound chip, speaker amplifier on gpio64 | yes, [in the `-full` variants](#sound) |
 | Wi-Fi, Bluetooth | WCN3990 | yes, [in the `-full` variants](#wi-fi-and-bluetooth) |
 | microSD | card detect gpio54 | yes |
 | Keys | power; volume down on PMIC reset line; volume up on PM660L gpio7; gpio75 and gpio113 also set up as keys | yes |
@@ -249,6 +250,69 @@ affected. The simulation cannot show how the real chip reacts.
 
 Sources: the `qcom,qpnp-smb2`, `qpnp,fg` and `qcom,battery-data` nodes in the
 phone's device tree, and `qpnp-smb2.c` and `qpnp-fg-gen3.c` in [HMD's kernel
+source](https://github.com/HMD-OSS-Archive/android_kernel_nokia_7.2).
+
+## Sound
+
+The audio processor (ADSP) mixes the sound, and a small sound chip inside the
+PM660L drives everything but the loudspeaker. The loudspeaker has an amplifier of
+its own, whose input is the headphone output.
+
+| Part | Connected to |
+|---|---|
+| Earpiece | earpiece output |
+| Headphones | headphone output, left and right |
+| Loudspeaker | headphone output, through the amplifier. One pin, gpio64, switches it on. |
+| Main microphone | input 1, supply 1 |
+| Headset microphone | input 2, supply 2 |
+| Second microphone | input 3, supply 1. Not used here yet. |
+| Ground and microphone swap for headsets | gpio63 |
+
+- **Two amplifiers.** Phones have either an Awinic AW87318 or one that Nokia's
+  source calls "will", probably for Will Semiconductor. gpio74 tells which. Pulses on gpio64 set the power limit: Nokia
+  sends three to the Awinic and eight to the other. The kernel has a driver for
+  such amplifiers. Patch 0008 lets it read gpio74, and sends the pulses without
+  interruption, as a gap could make the amplifier count wrong.
+- **A mistake in Nokia's kernel.** Its driver stops with an error if it *gets*
+  gpio74, instead of if it does not. So it only reads the pin if it is started a
+  second time, and otherwise takes every amplifier for the "will" one. The
+  compiled kernel does the same as the source. Here the pin is always read, so if
+  the phone has the Awinic one, the speaker may sound different from Android.
+- **Headphones and loudspeaker together.** What the loudspeaker plays is also on
+  the headphone output. The sound settings only use one at a time.
+- **Volumes** are the ones in Nokia's `mixer_paths.xml`: -2 dB for the
+  loudspeaker, -11 dB for headphones, 0 dB for the earpiece, and the same
+  microphone gains. Nokia also uses a volume compressor and a special mode for the headphone
+  output that the mainline driver does not have, so it may sound different.
+- **Start-up values of the sound chip.** The description shared by all phones with
+  this chip uses those for the older PM8916. Nokia's driver uses the same as the
+  mainline driver has for the PM8953, so this phone's description asks for these.
+- **Microphone supply.** PM660L L7 is set to 3.088 V, as Nokia does. The chip makes
+  the microphones' 2.7 V from it.
+- **Headsets** that have the ground and microphone contacts the other way round
+  (some old ones) will not work well. Nokia switches gpio63 for them, the mainline
+  driver cannot.
+- **Speaker calibration.** Nokia's files for the audio processor (`acdbdata`) are in
+  [`stock`](../stock/README.md), but nothing in Nura can load them. The sound will
+  be plainer than in Android.
+
+The settings that programs use are in the package `alsa-ucm-conf-nokia-daredevil`.
+
+Tested in an emulator with this phone's sound description, the real kernel drivers
+and ALSA's own tools. Only the audio processor and the PM660L were imitated:
+
+- The sound card starts, and ALSA finds the settings by its name.
+- For each output and both microphones, exactly the parts that belong to it are
+  switched on while it is used, and off again afterwards.
+- gpio64 got eight or three pulses, depending on gpio74, and none when headphones
+  or the earpiece were used.
+- Plugging in headphones and a headset is noticed, and told apart.
+
+This showed one mistake, now fixed: the amplifier was also on when headphones were
+used. The emulator says nothing about how it sounds.
+
+Sources: the `sound` and `analog-codec` nodes in the phone's device tree,
+`mixer_paths.xml`, and `sdm660-internal.c` and `msm-analog-cdc.c` in [HMD's kernel
 source](https://github.com/HMD-OSS-Archive/android_kernel_nokia_7.2).
 
 ## Wi-Fi and Bluetooth

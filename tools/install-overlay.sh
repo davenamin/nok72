@@ -12,7 +12,8 @@ changed=
 [ -f "$linux/APKBUILD" ] || { echo "no SDM660 kernel package in $1" >&2; exit 1; }
 [ -f "$config" ] || { echo "no kernel config at $config" >&2; exit 1; }
 
-for pkg in device-nokia-daredevil firmware-nokia-daredevil firmware-nokia-daredevil-wifi; do
+for pkg in alsa-ucm-conf-nokia-daredevil device-nokia-daredevil \
+	firmware-nokia-daredevil firmware-nokia-daredevil-wifi; do
 	mkdir -p "$dev/$pkg"
 	cp "$here/pmaports/$pkg"/* "$dev/$pkg/"
 done
@@ -32,12 +33,13 @@ done
 # Enable a driver, listing it before the given neighbour in the config
 enable() {
 	grep -q "^$1=m" "$config" && return
-	sed -i "s/^.*$2[ =].*\$/$1=m\n&/" "$config"
+	sed -i -e "/^# $1 is not set\$/d" -e "s/^.*$2[ =].*\$/$1=m\n&/" "$config"
 	grep -q "^$1=m" "$config" || { echo "could not edit $config" >&2; exit 1; }
 	changed=1
 }
 enable CONFIG_TOUCHSCREEN_FOCALTECH_FT8719_SPI CONFIG_TOUCHSCREEN_HIMAX_HX83112B
 enable CONFIG_DRM_PANEL_NOKIA_DAREDEVIL CONFIG_DRM_PANEL_NOVATEK_NT35510
+enable CONFIG_SND_SOC_AW8738 CONFIG_SND_SOC_AW88395
 
 # A higher release makes pmbootstrap build this instead of downloading
 if [ "$changed" ]; then

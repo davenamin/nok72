@@ -4,6 +4,9 @@
  * display can be tested without it.
  */
 
+#include <dt-bindings/sound/qcom,q6afe.h>
+#include <dt-bindings/sound/qcom,q6asm.h>
+
 / {
 	/*
 	 * The limits are the phone maker's. Phones have one of two batteries,
@@ -25,6 +28,23 @@
 		alert-celsius = <10 45>;
 		operating-range-celsius = <0 52>;
 	};
+
+	/*
+	 * Phones have either an Awinic AW87318 or an amplifier by Will
+	 * Semiconductor. The modes are the vendor kernel's.
+	 */
+	speaker_amp: audio-amplifier {
+		compatible = "awinic,aw8738";
+
+		mode-gpios = <&tlmm 64 GPIO_ACTIVE_HIGH>;
+		vendor-gpios = <&tlmm 74 GPIO_ACTIVE_HIGH>;
+		awinic,mode = <3>;
+		awinic,alternate-mode = <8>;
+		sound-name-prefix = "Speaker Amp";
+
+		pinctrl-0 = <&speaker_amp_default>;
+		pinctrl-names = "default";
+	};
 };
 
 &adreno_gpu {
@@ -34,6 +54,11 @@
 /* Signed by the phone's maker, so it is read from the phone's vendor partition */
 &adreno_gpu_zap {
 	firmware-name = "a512_zap.mdt";
+};
+
+/* Read from the phone's own modem partition */
+&adsp_pil {
+	firmware-name = "adsp.mdt";
 };
 
 &blsp2_uart1 {
@@ -48,6 +73,10 @@
 		vddch0-supply = <&vreg_l19a_3p3>;
 		max-speed = <3200000>;
 	};
+};
+
+&lpass_codec {
+	status = "okay";
 };
 
 &pm660_charger {
@@ -65,6 +94,44 @@
 
 &pm660_rradc {
 	status = "okay";
+};
+
+&pm660l_codec {
+	/* The vendor driver starts this codec with the same values as the PM8953's */
+	compatible = "qcom,pm660l-wcd-analog-codec", "qcom,pm8953-wcd-analog-codec";
+
+	vdd-cdc-io-supply = <&vreg_s4a_2p04>;
+	vdd-cdc-tx-rx-cx-supply = <&vreg_s4a_2p04>;
+	vdd-micbias-supply = <&vreg_l7b_3p125>;
+
+	qcom,mbhc-vthreshold-low = <75 200 450 500 500>;
+	qcom,mbhc-vthreshold-high = <75 200 450 500 500>;
+	qcom,micbias-lvl = <2700>;
+	qcom,micbias1-ext-cap;
+
+	status = "okay";
+};
+
+&q6afedai {
+	dai@81 {
+		reg = <LPI_MI2S_RX_0>;
+		qcom,sd-lines = <0 1>;
+	};
+
+	dai@88 {
+		reg = <LPI_MI2S_TX_3>;
+		qcom,sd-lines = <0 1>;
+	};
+};
+
+&q6asmdai {
+	dai@0 {
+		reg = <MSM_FRONTEND_DAI_MULTIMEDIA1>;
+	};
+
+	dai@1 {
+		reg = <MSM_FRONTEND_DAI_MULTIMEDIA2>;
+	};
 };
 
 /*
@@ -105,6 +172,119 @@
 			regulator-max-microvolt = <3400000>;
 			regulator-enable-ramp-delay = <250>;
 			regulator-allow-set-load;
+		};
+	};
+};
+
+/*
+ * Also supplies the microphones, which the vendor kernel asks 3.088 V for.
+ * With a range, nothing would be asked for.
+ */
+&vreg_l7b_3p125 {
+	regulator-min-microvolt = <3088000>;
+	regulator-max-microvolt = <3088000>;
+};
+
+/*
+ * The speaker's amplifier is connected to the headphone output, so whatever
+ * the speaker plays is also heard in headphones that are plugged in.
+ */
+&sound {
+	compatible = "qcom,sdm660-sndcard";
+	model = "Nokia 7.2";
+	widgets = "Speaker", "Speaker",
+		  "Headphone", "Headphones";
+	pin-switches = "Speaker", "Headphones";
+	audio-routing = "PDM_RX1", "Digital PDM_RX1",
+			"PDM_RX2", "Digital PDM_RX2",
+			"PDM_RX3", "Digital PDM_RX3",
+			"Digital LPASS_PDM_TX", "PDM_TX",
+			"AMIC1", "MIC BIAS External1",
+			"AMIC2", "MIC BIAS External2",
+			"AMIC3", "MIC BIAS External1",
+			"Headphones", "HPH_L",
+			"Headphones", "HPH_R",
+			"Speaker Amp IN", "HPH_L",
+			"Speaker Amp IN", "HPH_R",
+			"Speaker", "Speaker Amp OUT";
+	aux-devs = <&speaker_amp>;
+
+	pinctrl-0 = <&cdc_pdm_default>, <&headset_gnd_mic_default>;
+	pinctrl-names = "default";
+
+	mm1-dai-link {
+		link-name = "MultiMedia1";
+
+		cpu {
+			sound-dai = <&q6asmdai MSM_FRONTEND_DAI_MULTIMEDIA1>;
+		};
+	};
+
+	mm2-dai-link {
+		link-name = "MultiMedia2";
+
+		cpu {
+			sound-dai = <&q6asmdai MSM_FRONTEND_DAI_MULTIMEDIA2>;
+		};
+	};
+
+	int0-mi2s-dai-link {
+		link-name = "Internal MI2S Playback";
+
+		cpu {
+			sound-dai = <&q6afedai LPI_MI2S_RX_0>;
+		};
+
+		platform {
+			sound-dai = <&q6routing>;
+		};
+
+		codec {
+			sound-dai = <&pm660l_codec 0>, <&lpass_codec 0>;
+		};
+	};
+
+	int3-mi2s-dai-link {
+		link-name = "Internal MI2S Capture";
+
+		cpu {
+			sound-dai = <&q6afedai LPI_MI2S_TX_3>;
+		};
+
+		platform {
+			sound-dai = <&q6routing>;
+		};
+
+		codec {
+			sound-dai = <&pm660l_codec 1>, <&lpass_codec 1>;
+		};
+	};
+};
+
+&tlmm {
+	/*
+	 * Low for headsets with the ground contact before the microphone one,
+	 * as most have it. The driver cannot switch it over for the others.
+	 */
+	headset_gnd_mic_default: headset-gnd-mic-default-state {
+		pins = "gpio63";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-down;
+		output-low;
+	};
+
+	speaker_amp_default: speaker-amp-default-state {
+		mode-pins {
+			pins = "gpio64";
+			function = "gpio";
+			drive-strength = <8>;
+			bias-disable;
+		};
+
+		vendor-pins {
+			pins = "gpio74";
+			function = "gpio";
 		};
 	};
 };
