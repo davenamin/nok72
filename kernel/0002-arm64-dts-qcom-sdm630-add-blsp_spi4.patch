@@ -3,8 +3,10 @@ Subject: [PATCH] arm64: dts: qcom: sdm630: add blsp_spi4
 
 The Nokia 7.2 has its touch controller on this bus. It shares its registers
 and two pins with blsp_i2c4, so only one of them can be enabled.
-
 ---
+ arch/arm64/boot/dts/qcom/sdm630.dtsi | 34 ++++++++++++++++++++++++++++++++++
+ 1 file changed, 34 insertions(+)
+
 diff --git a/arch/arm64/boot/dts/qcom/sdm630.dtsi b/arch/arm64/boot/dts/qcom/sdm630.dtsi
 index 35e33e793..7a5c7a9d1 100644
 --- a/arch/arm64/boot/dts/qcom/sdm630.dtsi

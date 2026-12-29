@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/*
+ * Nokia 7.2 with a Tianma panel (FocalTech FT8719)
+ */
+
+/dts-v1/;
+
+#include "sdm660-nokia-daredevil-display.dtsi"
+
+/ {
+	model = "HMD Global Nokia 7.2 (Tianma)";
+	compatible = "nokia,daredevil-tianma", "qcom,sdm660";
+};
+
+&panel {
+	compatible = "nokia,daredevil-panel-tianma";
+};
+
+&touchscreen {
+	panel = <&panel>;
+};

@@ -12,10 +12,12 @@ there is unknown.
 
 | Path | What it is |
 |---|---|
-| `kernel/sdm660-nokia-daredevil.dts` | Device tree for first bring-up |
-| `kernel/0001-*.patch` | The same file as a patch for `sdm660-mainline/linux` v7.2.15 |
+| `kernel/sdm660-nokia-daredevil*.dts*` | Device trees: one for first bring-up, one for each panel |
+| `kernel/0001-*.patch` | The first one as a patch for `sdm660-mainline/linux` v7.2.15 |
 | `kernel/0002-*.patch` | The SPI bus that the touch controller uses |
 | `kernel/0003-*.patch` | Driver for the FocalTech touch controller |
+| `kernel/0004-*.patch` | Driver for both display panels |
+| `kernel/0005-*.patch` | The device trees with native display |
 | `tools/get-touch-firmware.py` | Extracts the touch firmware from HMD's source again |
 | `pmaports/device-nokia-daredevil/` | Nura device package |
 | `pmaports/firmware-nokia-daredevil/` | Touch firmware package |
@@ -28,13 +30,28 @@ there is unknown.
 
 ## What the first draft covers
 
-Screen (through the picture the bootloader leaves on), internal storage,
-microSD, buttons, USB networking to a computer, and touch on one of the two
-panel versions.
+Screen, internal storage, microSD, buttons, USB networking to a computer, and
+touch on one of the two panel versions.
 
-Left off on purpose until that boots: native display, GPU, modem, Wi-Fi,
-Bluetooth, audio, charging, cameras, sensors, NFC and fingerprint.
+Left off on purpose until that boots: GPU, modem, Wi-Fi, Bluetooth, audio,
+charging, cameras, sensors, NFC and fingerprint.
 **The phone will not manage charging from Linux at this stage.**
+
+## Which kernel to choose
+
+`pmbootstrap init` asks which kernel to use. The kernel is the same each time,
+only the display setup differs.
+
+| Choice | Display | Touch |
+|---|---|---|
+| `safe` | Keeps the picture the bootloader set up. Works with either panel. The screen will probably not come back after being turned off. | Tianma panel only |
+| `tianma` | Native, for the Tianma panel | yes |
+| `hlt` | Native, for the HLT panel | no |
+
+**Start with `safe`.** The other two rely on a mode of the display chip that
+Nokia does not use, so they may give a black screen. The
+[bypass test](docs/hardware.md#testing-the-bypass-from-lineageos) in LineageOS
+shows whether that mode works, and also which panel the phone has.
 
 ## Building
 
@@ -44,7 +61,7 @@ Needs a Linux computer with `pmbootstrap`.
 pmbootstrap init                      # any device for now; this fetches pmaports
 tools/install-overlay.sh "$(pmbootstrap config aports)"
 pmbootstrap checksum linux-postmarketos-qcom-sdm660
-pmbootstrap init                      # now choose nokia / daredevil
+pmbootstrap init                      # now choose nokia / daredevil / safe
 pmbootstrap install
 pmbootstrap export
 ```
@@ -90,6 +107,15 @@ the shell.
 
 Do not run `pmbootstrap flasher` until one of these has worked. It overwrites
 Android, including everything in internal storage.
+
+## Native display
+
+Try this only after `safe` has booted. Choose `tianma` or `hlt` in
+`pmbootstrap init`, build again, and start the image the same way. If the screen
+stays black, USB networking may still work, and `dmesg` there shows what went
+wrong. To go back, hold the power button to restart, then return to the other
+slot as above. How it works and what has been checked is in the
+[hardware notes](docs/hardware.md#the-display-bridge).
 
 ## Touch
 

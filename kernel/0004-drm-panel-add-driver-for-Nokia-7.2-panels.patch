@@ -1,0 +1,526 @@
+From: nok72 developers <nok72@example.invalid>
+Subject: [PATCH] drm/panel: Add driver for the Nokia 7.2 panels
+
+The phone has a Pixelworks Iris 3 display processor between the SoC and the
+panel. Put it in analog bypass, then use the panel like any other. The
+sequences come from HMD Global's kernel source and device tree.
+---
+ .../display/panel/nokia,daredevil-panel.yaml       |  95 ++++++
+ drivers/gpu/drm/panel/Kconfig                      |  12 +
+ drivers/gpu/drm/panel/Makefile                     |   1 +
+ drivers/gpu/drm/panel/panel-nokia-daredevil.c      | 371 +++++++++++++++++++++
+ 4 files changed, 479 insertions(+)
+
+diff --git a/Documentation/devicetree/bindings/display/panel/nokia,daredevil-panel.yaml b/Documentation/devicetree/bindings/display/panel/nokia,daredevil-panel.yaml
+new file mode 100644
+index 000000000..902cef492
+--- /dev/null
++++ b/Documentation/devicetree/bindings/display/panel/nokia,daredevil-panel.yaml
+@@ -0,0 +1,95 @@
++# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
++%YAML 1.2
++---
++$id: http://devicetree.org/schemas/display/panel/nokia,daredevil-panel.yaml#
++$schema: http://devicetree.org/meta-schemas/core.yaml#
++
++title: Nokia 7.2 DSI display modules
++
++maintainers:
++  - nok72 developers <nok72@example.invalid>
++
++description:
++  The Nokia 7.2 comes with one of two 1080x2340 video mode panels. Both are
++  connected to the SoC through a Pixelworks Iris 3 display processor, which is
++  controlled over the same DSI link as the panel.
++
++allOf:
++  - $ref: panel-common.yaml#
++
++properties:
++  compatible:
++    enum:
++      # HLT module with a Himax HX83112A
++      - nokia,daredevil-panel-hlt
++      # Tianma module with a FocalTech FT8719
++      - nokia,daredevil-panel-tianma
++
++  reg:
++    maxItems: 1
++
++  clocks:
++    items:
++      - description: Reference clock of the Iris
++
++  iris-reset-gpios:
++    maxItems: 1
++    description: Reset line of the Iris
++
++  iris-vdd-supply:
++    description: 1.8 V supply of the Iris
++
++  vddio-supply:
++    description: 1.8 V I/O supply of the panel
++
++  vddneg-supply:
++    description: Negative bias supply of the panel
++
++  vddpos-supply:
++    description: Positive bias supply of the panel
++
++required:
++  - compatible
++  - reg
++  - clocks
++  - iris-reset-gpios
++  - iris-vdd-supply
++  - reset-gpios
++  - vddio-supply
++  - vddneg-supply
++  - vddpos-supply
++  - port
++
++unevaluatedProperties: false
++
++examples:
++  - |
++    #include <dt-bindings/clock/qcom,rpmcc.h>
++    #include <dt-bindings/gpio/gpio.h>
++
++    dsi {
++        #address-cells = <1>;
++        #size-cells = <0>;
++
++        panel@0 {
++            compatible = "nokia,daredevil-panel-tianma";
++            reg = <0>;
++
++            backlight = <&pm660l_wled>;
++            clocks = <&rpmcc RPM_SMD_LN_BB_CLK2>;
++            iris-reset-gpios = <&tlmm 25 GPIO_ACTIVE_LOW>;
++            reset-gpios = <&tlmm 53 GPIO_ACTIVE_LOW>;
++
++            iris-vdd-supply = <&vreg_l13a_1p8>;
++            vddio-supply = <&vreg_l11a_1p8>;
++            vddneg-supply = <&lcdb_fixed>;
++            vddpos-supply = <&lcdb_fixed>;
++
++            port {
++                panel_in: endpoint {
++                    remote-endpoint = <&mdss_dsi0_out>;
++                };
++            };
++        };
++    };
++...
+diff --git a/drivers/gpu/drm/panel/Kconfig b/drivers/gpu/drm/panel/Kconfig
+index 81a401573..753f47ede 100644
+--- a/drivers/gpu/drm/panel/Kconfig
++++ b/drivers/gpu/drm/panel/Kconfig
+@@ -601,6 +601,18 @@ config DRM_PANEL_NEWVISION_NV3052C
+ 	  Say Y here if you want to enable support for the panels built
+ 	  around the NewVision NV3052C display controller.
+ 
++config DRM_PANEL_NOKIA_DAREDEVIL
++	tristate "Nokia 7.2 DSI panels"
++	depends on OF
++	depends on COMMON_CLK
++	depends on DRM_MIPI_DSI
++	depends on BACKLIGHT_CLASS_DEVICE
++	select DRM_KMS_HELPER
++	help
++	  Say Y here to enable support for the 1080x2340 display modules of
++	  the Nokia 7.2 (Tianma with FT8719 and HLT with HX83112A), which are
++	  connected through a Pixelworks Iris 3 display processor.
++
+ config DRM_PANEL_NOVATEK_NT35510
+ 	tristate "Novatek NT35510 RGB panel driver"
+ 	depends on OF
+diff --git a/drivers/gpu/drm/panel/Makefile b/drivers/gpu/drm/panel/Makefile
+index 962f1da82..677d114d1 100644
+--- a/drivers/gpu/drm/panel/Makefile
++++ b/drivers/gpu/drm/panel/Makefile
+@@ -59,6 +59,7 @@ obj-$(CONFIG_DRM_PANEL_MOTOROLA_MOT) += panel-motorola-mot.o
+ obj-$(CONFIG_DRM_PANEL_NEC_NL8048HL11) += panel-nec-nl8048hl11.o
+ obj-$(CONFIG_DRM_PANEL_NEWVISION_NV3051D) += panel-newvision-nv3051d.o
+ obj-$(CONFIG_DRM_PANEL_NEWVISION_NV3052C) += panel-newvision-nv3052c.o
++obj-$(CONFIG_DRM_PANEL_NOKIA_DAREDEVIL) += panel-nokia-daredevil.o
+ obj-$(CONFIG_DRM_PANEL_NOVATEK_NT35510) += panel-novatek-nt35510.o
+ obj-$(CONFIG_DRM_PANEL_NOVATEK_NT35532) += panel-novatek-nt35532.o
+ obj-$(CONFIG_DRM_PANEL_NOVATEK_NT35560) += panel-novatek-nt35560.o
+diff --git a/drivers/gpu/drm/panel/panel-nokia-daredevil.c b/drivers/gpu/drm/panel/panel-nokia-daredevil.c
+new file mode 100644
+index 000000000..2a27d933a
+--- /dev/null
++++ b/drivers/gpu/drm/panel/panel-nokia-daredevil.c
+@@ -0,0 +1,371 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Display modules of the Nokia 7.2, which sit behind a Pixelworks Iris 3
++ *
++ * The Iris is a picture processor on the DSI link between the SoC and the
++ * panel. It is controlled by packets on that same link. This driver only tells
++ * it to connect its input straight to its output ("analog bypass"). From then
++ * on, the panel can be used as if the Iris was not there.
++ *
++ * Panel sequences come from the vendor device tree, the Iris ones from the
++ * GPL-2.0 driver in HMD Global's kernel:
++ * Copyright (c) 2018-2019, Pixelworks, Inc.
++ */
++
++#include <linux/clk.h>
++#include <linux/delay.h>
++#include <linux/gpio/consumer.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/regulator/consumer.h>
++#include <linux/unaligned.h>
++
++#include <video/mipi_display.h>
++
++#include <drm/drm_connector.h>
++#include <drm/drm_mipi_dsi.h>
++#include <drm/drm_modes.h>
++#include <drm/drm_panel.h>
++#include <drm/drm_probe_helper.h>
++
++/* First word of a packet that holds address and value pairs */
++#define IRIS_WRITE			0xfffffff4
++
++#define IRIS_SYS_BYPASS			0xf0000068
++#define IRIS_SYS_BYPASS_ENTER		2
++#define IRIS_TX_CTRL			0xf0c00000
++#define IRIS_TX_UPDATE			0xf0c00004
++
++struct daredevil_desc {
++	const struct drm_display_mode *mode;
++	void (*on)(struct mipi_dsi_multi_context *dsi_ctx);
++	void (*off)(struct mipi_dsi_multi_context *dsi_ctx);
++};
++
++struct daredevil_panel {
++	struct drm_panel panel;
++	struct mipi_dsi_device *dsi;
++	const struct daredevil_desc *desc;
++	struct regulator_bulk_data *supplies;
++	struct clk *iris_clk;
++	struct gpio_desc *iris_reset;
++	struct gpio_desc *reset;
++};
++
++static const struct regulator_bulk_data daredevil_supplies[] = {
++	{ .supply = "vddio", .init_load_uA = 32000 },
++	{ .supply = "vddpos", .init_load_uA = 100000 },
++	{ .supply = "vddneg", .init_load_uA = 100000 },
++	{ .supply = "iris-vdd", .init_load_uA = 32000 },
++};
++
++static inline struct daredevil_panel *to_daredevil_panel(struct drm_panel *panel)
++{
++	return container_of(panel, struct daredevil_panel, panel);
++}
++
++static void daredevil_iris_write(struct mipi_dsi_multi_context *dsi_ctx,
++				 u32 reg1, u32 val1, u32 reg2, u32 val2)
++{
++	u8 buf[5 * sizeof(u32)];
++
++	put_unaligned_le32(IRIS_WRITE, &buf[0]);
++	put_unaligned_le32(reg1, &buf[4]);
++	put_unaligned_le32(val1, &buf[8]);
++	put_unaligned_le32(reg2, &buf[12]);
++	put_unaligned_le32(val2, &buf[16]);
++
++	mipi_dsi_generic_write_multi(dsi_ctx, buf, sizeof(buf));
++}
++
++static void daredevil_iris_bypass(struct mipi_dsi_multi_context *dsi_ctx)
++{
++	/* Turn on the output, the values are the vendor's */
++	daredevil_iris_write(dsi_ctx, IRIS_TX_UPDATE, 0x00000001,
++			     IRIS_TX_CTRL, 0x0201c039);
++	mipi_dsi_usleep_range(dsi_ctx, 240, 300);
++
++	daredevil_iris_write(dsi_ctx, IRIS_SYS_BYPASS, IRIS_SYS_BYPASS_ENTER,
++			     IRIS_SYS_BYPASS, 0);
++	mipi_dsi_usleep_range(dsi_ctx, 10000, 11000);
++}
++
++static void daredevil_ft8719_unlock(struct mipi_dsi_multi_context *dsi_ctx)
++{
++	mipi_dsi_generic_write_seq_multi(dsi_ctx, 0x00, 0x00);
++	mipi_dsi_generic_write_seq_multi(dsi_ctx, 0xff, 0x87, 0x19, 0x01);
++	mipi_dsi_generic_write_seq_multi(dsi_ctx, 0x00, 0x80);
++	mipi_dsi_generic_write_seq_multi(dsi_ctx, 0xff, 0x87, 0x19);
++}
++
++static void daredevil_tianma_on(struct mipi_dsi_multi_context *dsi_ctx)
++{
++	mipi_dsi_dcs_exit_sleep_mode_multi(dsi_ctx);
++	mipi_dsi_msleep(dsi_ctx, 120);
++
++	daredevil_ft8719_unlock(dsi_ctx);
++	/* The backlight is controlled by the PMIC, not by the panel */
++	mipi_dsi_dcs_write_seq_multi(dsi_ctx, MIPI_DCS_SET_DISPLAY_BRIGHTNESS, 0x00);
++	mipi_dsi_dcs_write_seq_multi(dsi_ctx, MIPI_DCS_WRITE_CONTROL_DISPLAY, 0x00);
++	mipi_dsi_dcs_write_seq_multi(dsi_ctx, MIPI_DCS_WRITE_POWER_SAVE, 0x00);
++	mipi_dsi_dcs_set_tear_on_multi(dsi_ctx, MIPI_DSI_DCS_TEAR_MODE_VBLANK);
++
++	mipi_dsi_dcs_set_display_on_multi(dsi_ctx);
++	mipi_dsi_msleep(dsi_ctx, 20);
++}
++
++static void daredevil_tianma_off(struct mipi_dsi_multi_context *dsi_ctx)
++{
++	mipi_dsi_dcs_set_display_off_multi(dsi_ctx);
++	mipi_dsi_msleep(dsi_ctx, 20);
++	mipi_dsi_dcs_enter_sleep_mode_multi(dsi_ctx);
++	mipi_dsi_msleep(dsi_ctx, 120);
++
++	/* Deep standby, only a reset ends it */
++	daredevil_ft8719_unlock(dsi_ctx);
++	mipi_dsi_generic_write_seq_multi(dsi_ctx, 0x00, 0x00);
++	mipi_dsi_generic_write_seq_multi(dsi_ctx, 0xf7, 0x5a, 0xa5, 0x95, 0x27);
++}
++
++static void daredevil_hlt_on(struct mipi_dsi_multi_context *dsi_ctx)
++{
++	mipi_dsi_dcs_exit_sleep_mode_multi(dsi_ctx);
++	mipi_dsi_usleep_range(dsi_ctx, 16000, 17000);
++	mipi_dsi_dcs_set_display_on_multi(dsi_ctx);
++	mipi_dsi_msleep(dsi_ctx, 68);
++}
++
++static void daredevil_hlt_off(struct mipi_dsi_multi_context *dsi_ctx)
++{
++	mipi_dsi_dcs_set_display_off_multi(dsi_ctx);
++	mipi_dsi_msleep(dsi_ctx, 20);
++	mipi_dsi_dcs_enter_sleep_mode_multi(dsi_ctx);
++	mipi_dsi_msleep(dsi_ctx, 120);
++}
++
++static int daredevil_reset(struct gpio_desc *reset)
++{
++	int ret;
++
++	ret = gpiod_direction_output(reset, 0);
++	if (ret)
++		return ret;
++
++	usleep_range(4000, 5000);
++	gpiod_set_value_cansleep(reset, 1);
++	usleep_range(1000, 2000);
++	gpiod_set_value_cansleep(reset, 0);
++	usleep_range(11000, 12000);
++
++	return 0;
++}
++
++static void daredevil_power_off(struct daredevil_panel *ctx)
++{
++	clk_disable_unprepare(ctx->iris_clk);
++	gpiod_set_value_cansleep(ctx->iris_reset, 1);
++	gpiod_set_value_cansleep(ctx->reset, 1);
++	regulator_bulk_disable(ARRAY_SIZE(daredevil_supplies), ctx->supplies);
++}
++
++static int daredevil_prepare(struct drm_panel *panel)
++{
++	struct daredevil_panel *ctx = to_daredevil_panel(panel);
++	struct mipi_dsi_multi_context dsi_ctx = { .dsi = ctx->dsi };
++	int ret;
++
++	ret = regulator_bulk_enable(ARRAY_SIZE(daredevil_supplies), ctx->supplies);
++	if (ret)
++		return ret;
++
++	ret = clk_prepare_enable(ctx->iris_clk);
++	if (ret) {
++		regulator_bulk_disable(ARRAY_SIZE(daredevil_supplies), ctx->supplies);
++		return ret;
++	}
++
++	usleep_range(10000, 11000);
++
++	ret = daredevil_reset(ctx->iris_reset);
++	if (!ret)
++		ret = daredevil_reset(ctx->reset);
++	if (ret)
++		goto err_power_off;
++
++	/* Neither chip takes high speed commands before it is set up */
++	ctx->dsi->mode_flags |= MIPI_DSI_MODE_LPM;
++
++	daredevil_iris_bypass(&dsi_ctx);
++	ctx->desc->on(&dsi_ctx);
++	ret = dsi_ctx.accum_err;
++	if (ret)
++		goto err_power_off;
++
++	return 0;
++
++err_power_off:
++	daredevil_power_off(ctx);
++	return ret;
++}
++
++static int daredevil_unprepare(struct drm_panel *panel)
++{
++	struct daredevil_panel *ctx = to_daredevil_panel(panel);
++	struct mipi_dsi_multi_context dsi_ctx = { .dsi = ctx->dsi };
++
++	ctx->dsi->mode_flags &= ~MIPI_DSI_MODE_LPM;
++
++	/* Errors are logged by the helpers. The power goes off either way. */
++	ctx->desc->off(&dsi_ctx);
++	daredevil_power_off(ctx);
++
++	return 0;
++}
++
++static int daredevil_get_modes(struct drm_panel *panel,
++			       struct drm_connector *connector)
++{
++	struct daredevil_panel *ctx = to_daredevil_panel(panel);
++
++	return drm_connector_helper_get_modes_fixed(connector, ctx->desc->mode);
++}
++
++static const struct drm_panel_funcs daredevil_panel_funcs = {
++	.prepare = daredevil_prepare,
++	.unprepare = daredevil_unprepare,
++	.get_modes = daredevil_get_modes,
++};
++
++static int daredevil_probe(struct mipi_dsi_device *dsi)
++{
++	struct device *dev = &dsi->dev;
++	struct daredevil_panel *ctx;
++	int ret;
++
++	ctx = devm_drm_panel_alloc(dev, struct daredevil_panel, panel,
++				   &daredevil_panel_funcs,
++				   DRM_MODE_CONNECTOR_DSI);
++	if (IS_ERR(ctx))
++		return PTR_ERR(ctx);
++
++	ctx->dsi = dsi;
++	ctx->desc = of_device_get_match_data(dev);
++	mipi_dsi_set_drvdata(dsi, ctx);
++
++	ret = devm_regulator_bulk_get_const(dev, ARRAY_SIZE(daredevil_supplies),
++					    daredevil_supplies, &ctx->supplies);
++	if (ret)
++		return ret;
++
++	ctx->iris_clk = devm_clk_get(dev, NULL);
++	if (IS_ERR(ctx->iris_clk))
++		return dev_err_probe(dev, PTR_ERR(ctx->iris_clk),
++				     "failed to get the Iris clock\n");
++
++	/*
++	 * Leave the resets alone until the panel is prepared: they have to be
++	 * released if the bootloader left the display on, but not if it is off.
++	 */
++	ctx->iris_reset = devm_gpiod_get(dev, "iris-reset", GPIOD_ASIS);
++	if (IS_ERR(ctx->iris_reset))
++		return dev_err_probe(dev, PTR_ERR(ctx->iris_reset),
++				     "failed to get the Iris reset GPIO\n");
++
++	ctx->reset = devm_gpiod_get(dev, "reset", GPIOD_ASIS);
++	if (IS_ERR(ctx->reset))
++		return dev_err_probe(dev, PTR_ERR(ctx->reset),
++				     "failed to get the reset GPIO\n");
++
++	dsi->lanes = 4;
++	dsi->format = MIPI_DSI_FMT_RGB888;
++	dsi->mode_flags = MIPI_DSI_MODE_VIDEO | MIPI_DSI_MODE_VIDEO_BURST |
++			  MIPI_DSI_CLOCK_NON_CONTINUOUS |
++			  MIPI_DSI_MODE_NO_EOT_PACKET;
++
++	/* The link has to be up to send commands in prepare */
++	ctx->panel.prepare_prev_first = true;
++
++	ret = drm_panel_of_backlight(&ctx->panel);
++	if (ret)
++		return dev_err_probe(dev, ret, "failed to get the backlight\n");
++
++	drm_panel_add(&ctx->panel);
++
++	ret = mipi_dsi_attach(dsi);
++	if (ret) {
++		drm_panel_remove(&ctx->panel);
++		return dev_err_probe(dev, ret, "failed to attach to the DSI host\n");
++	}
++
++	return 0;
++}
++
++static void daredevil_remove(struct mipi_dsi_device *dsi)
++{
++	struct daredevil_panel *ctx = mipi_dsi_get_drvdata(dsi);
++
++	mipi_dsi_detach(dsi);
++	drm_panel_remove(&ctx->panel);
++}
++
++static const struct drm_display_mode daredevil_tianma_mode = {
++	.clock = (1080 + 24 + 12 + 4) * (2340 + 120 + 4 + 12) * 60 / 1000,
++	.hdisplay = 1080,
++	.hsync_start = 1080 + 24,
++	.hsync_end = 1080 + 24 + 12,
++	.htotal = 1080 + 24 + 12 + 4,
++	.vdisplay = 2340,
++	.vsync_start = 2340 + 120,
++	.vsync_end = 2340 + 120 + 4,
++	.vtotal = 2340 + 120 + 4 + 12,
++	.width_mm = 67,
++	.height_mm = 145,
++	.type = DRM_MODE_TYPE_DRIVER | DRM_MODE_TYPE_PREFERRED,
++};
++
++static const struct daredevil_desc daredevil_tianma_desc = {
++	.mode = &daredevil_tianma_mode,
++	.on = daredevil_tianma_on,
++	.off = daredevil_tianma_off,
++};
++
++static const struct drm_display_mode daredevil_hlt_mode = {
++	.clock = (1080 + 56 + 16 + 8) * (2340 + 32 + 2 + 16) * 60 / 1000,
++	.hdisplay = 1080,
++	.hsync_start = 1080 + 56,
++	.hsync_end = 1080 + 56 + 16,
++	.htotal = 1080 + 56 + 16 + 8,
++	.vdisplay = 2340,
++	.vsync_start = 2340 + 32,
++	.vsync_end = 2340 + 32 + 2,
++	.vtotal = 2340 + 32 + 2 + 16,
++	.width_mm = 67,
++	.height_mm = 145,
++	.type = DRM_MODE_TYPE_DRIVER | DRM_MODE_TYPE_PREFERRED,
++};
++
++static const struct daredevil_desc daredevil_hlt_desc = {
++	.mode = &daredevil_hlt_mode,
++	.on = daredevil_hlt_on,
++	.off = daredevil_hlt_off,
++};
++
++static const struct of_device_id daredevil_of_match[] = {
++	{ .compatible = "nokia,daredevil-panel-hlt", .data = &daredevil_hlt_desc },
++	{ .compatible = "nokia,daredevil-panel-tianma", .data = &daredevil_tianma_desc },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, daredevil_of_match);
++
++static struct mipi_dsi_driver daredevil_driver = {
++	.probe = daredevil_probe,
++	.remove = daredevil_remove,
++	.driver = {
++		.name = "panel-nokia-daredevil",
++		.of_match_table = daredevil_of_match,
++	},
++};
++module_mipi_dsi_driver(daredevil_driver);
++
++MODULE_DESCRIPTION("DRM driver for the display modules of the Nokia 7.2");
++MODULE_LICENSE("GPL");

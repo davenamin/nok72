@@ -5,14 +5,19 @@ The FT8719 display driver includes a touch controller. In the Nokia 7.2 it is
 connected over SPI and has no flash, so the driver has to load its firmware
 after every reset. The existing edt-ft5x06 driver only handles the I2C version
 with its own flash.
-
 ---
+ .../input/touchscreen/focaltech,ft8719-spi.yaml    |  79 +++
+ drivers/input/touchscreen/Kconfig                  |  14 +
+ drivers/input/touchscreen/Makefile                 |   1 +
+ drivers/input/touchscreen/focaltech_ft8719_spi.c   | 748 +++++++++++++++++++++
+ 4 files changed, 842 insertions(+)
+
 diff --git a/Documentation/devicetree/bindings/input/touchscreen/focaltech,ft8719-spi.yaml b/Documentation/devicetree/bindings/input/touchscreen/focaltech,ft8719-spi.yaml
 new file mode 100644
-index 000000000..5da8ce43c
+index 000000000..07de8e254
 --- /dev/null
 +++ b/Documentation/devicetree/bindings/input/touchscreen/focaltech,ft8719-spi.yaml
-@@ -0,0 +1,76 @@
+@@ -0,0 +1,79 @@
 +# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
 +%YAML 1.2
 +---
@@ -26,7 +31,9 @@ index 000000000..5da8ce43c
 +
 +description:
 +  Touch controller inside the FocalTech FT8719 display driver. In this
-+  configuration it has no flash, so the host loads its firmware over SPI.
++  configuration it has no flash, so the host loads its firmware over SPI. A
++  reset of the display wipes that firmware, so the panel property should be set
++  when a driver controls the panel.
 +
 +allOf:
 +  - $ref: touchscreen.yaml#
@@ -85,12 +92,13 @@ index 000000000..5da8ce43c
 +            reset-gpios = <&tlmm 66 GPIO_ACTIVE_LOW>;
 +            vdd-supply = <&vreg_l11a_1p8>;
 +            firmware-name = "focaltech/ft8719-nokia-daredevil.bin";
++            panel = <&panel>;
 +            touchscreen-size-x = <1080>;
 +            touchscreen-size-y = <2340>;
 +        };
 +    };
 diff --git a/drivers/input/touchscreen/Kconfig b/drivers/input/touchscreen/Kconfig
-index fca305b6c..5f3075c8b 100644
+index fca305b6c..f6fa85c5b 100644
 --- a/drivers/input/touchscreen/Kconfig
 +++ b/drivers/input/touchscreen/Kconfig
 @@ -1402,6 +1402,20 @@ config TOUCHSCREEN_ZINITIX
@@ -99,7 +107,7 @@ index fca305b6c..5f3075c8b 100644
  
 +config TOUCHSCREEN_FOCALTECH_FT8719_SPI
 +	tristate "FocalTech FT8719 SPI touchscreen"
-+	depends on SPI
++	depends on SPI && (DRM || !DRM)
 +	select CRC_CCITT
 +	help
 +	  Say Y here to enable support for the touch controller in FocalTech
@@ -126,10 +134,10 @@ index bfd9de833..8d80de9d4 100644
  obj-$(CONFIG_TOUCHSCREEN_HIMAX_HX83112B)	+= himax_hx83112b.o
 diff --git a/drivers/input/touchscreen/focaltech_ft8719_spi.c b/drivers/input/touchscreen/focaltech_ft8719_spi.c
 new file mode 100644
-index 000000000..a6219db6b
+index 000000000..d3d7b8eb9
 --- /dev/null
 +++ b/drivers/input/touchscreen/focaltech_ft8719_spi.c
-@@ -0,0 +1,666 @@
+@@ -0,0 +1,748 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * FocalTech FT8719 in-cell touch controller, SPI variant
@@ -159,6 +167,9 @@ index 000000000..a6219db6b
 +#include <linux/regulator/consumer.h>
 +#include <linux/spi/spi.h>
 +#include <linux/unaligned.h>
++#include <linux/workqueue.h>
++
++#include <drm/drm_panel.h>
 +
 +/* First byte of every transfer */
 +#define FTS_PKT_STATUS			0x05
@@ -222,6 +233,9 @@ index 000000000..a6219db6b
 +	struct touchscreen_properties prop;
 +	struct mutex lock;	/* serialises multi-transfer exchanges */
 +	bool app_running;
++	bool irq_enabled;
++	struct drm_panel_follower panel_follower;
++	struct work_struct start_work;
 +	u8 *fw;
 +	size_t fw_size;
 +	u8 *tx;
@@ -676,11 +690,93 @@ index 000000000..a6219db6b
 +				   INPUT_MT_DIRECT | INPUT_MT_DROP_UNUSED);
 +}
 +
++static int fts_power_up(struct fts_ts *ts)
++{
++	struct device *dev = &ts->spi->dev;
++	u8 version;
++	int error;
++
++	mutex_lock(&ts->lock);
++	error = fts_start(ts, false);
++	if (!error)
++		error = fts_read(ts, FTS_REG_FW_VERSION, &version, 1);
++	mutex_unlock(&ts->lock);
++	if (error)
++		return error;
++
++	dev_info_once(dev, "firmware version 0x%02x\n", version);
++
++	enable_irq(ts->spi->irq);
++	ts->irq_enabled = true;
++
++	return 0;
++}
++
++static void fts_power_down(struct fts_ts *ts)
++{
++	static const u8 reg = FTS_REG_POWER_MODE;
++	static const u8 sleep = FTS_POWER_MODE_SLEEP;
++	int error;
++
++	/* There is nothing to put to sleep if it did not start */
++	if (!ts->irq_enabled)
++		return;
++
++	disable_irq(ts->spi->irq);
++	ts->irq_enabled = false;
++
++	mutex_lock(&ts->lock);
++	error = fts_write(ts, &reg, 1, &sleep, 1);
++	mutex_unlock(&ts->lock);
++
++	/* Not worth failing for. Powering up starts with a reset anyway. */
++	if (error)
++		dev_warn(&ts->spi->dev, "failed to enter sleep mode: %d\n", error);
++
++	/* Nobody will report these as lifted any more */
++	input_mt_sync_frame(ts->input);
++	input_sync(ts->input);
++}
++
++static void fts_start_work(struct work_struct *work)
++{
++	struct fts_ts *ts = container_of(work, struct fts_ts, start_work);
++	int error;
++
++	error = fts_power_up(ts);
++	if (error)
++		dev_err(&ts->spi->dev, "failed to start controller: %d\n", error);
++}
++
++/* Loading the firmware takes a while, so do not make the panel wait for it. */
++static int fts_panel_prepared(struct drm_panel_follower *follower)
++{
++	struct fts_ts *ts = container_of(follower, struct fts_ts, panel_follower);
++
++	schedule_work(&ts->start_work);
++
++	return 0;
++}
++
++static int fts_panel_unpreparing(struct drm_panel_follower *follower)
++{
++	struct fts_ts *ts = container_of(follower, struct fts_ts, panel_follower);
++
++	cancel_work_sync(&ts->start_work);
++	fts_power_down(ts);
++
++	return 0;
++}
++
++static const struct drm_panel_follower_funcs fts_panel_follower_funcs = {
++	.panel_prepared = fts_panel_prepared,
++	.panel_unpreparing = fts_panel_unpreparing,
++};
++
 +static int fts_probe(struct spi_device *spi)
 +{
 +	struct device *dev = &spi->dev;
 +	struct fts_ts *ts;
-+	u8 version;
 +	int error;
 +
 +	ts = devm_kzalloc(dev, sizeof(*ts), GFP_KERNEL);
@@ -689,6 +785,7 @@ index 000000000..a6219db6b
 +
 +	ts->spi = spi;
 +	spi_set_drvdata(spi, ts);
++	INIT_WORK(&ts->start_work, fts_start_work);
 +
 +	error = devm_mutex_init(dev, &ts->lock);
 +	if (error)
@@ -703,7 +800,8 @@ index 000000000..a6219db6b
 +	if (error)
 +		return dev_err_probe(dev, error, "failed to enable vdd\n");
 +
-+	ts->reset_gpio = devm_gpiod_get(dev, "reset", GPIOD_OUT_HIGH);
++	/* The vendor has this line high whenever the display is started */
++	ts->reset_gpio = devm_gpiod_get(dev, "reset", GPIOD_OUT_LOW);
 +	if (IS_ERR(ts->reset_gpio))
 +		return dev_err_probe(dev, PTR_ERR(ts->reset_gpio),
 +				     "failed to get reset GPIO\n");
@@ -712,44 +810,43 @@ index 000000000..a6219db6b
 +	if (error)
 +		return error;
 +
-+	mutex_lock(&ts->lock);
-+	error = fts_start(ts, false);
-+	if (!error)
-+		error = fts_read(ts, FTS_REG_FW_VERSION, &version, 1);
-+	mutex_unlock(&ts->lock);
-+	if (error)
-+		return dev_err_probe(dev, error, "failed to start controller\n");
-+
-+	dev_info(dev, "firmware version 0x%02x\n", version);
-+
 +	error = fts_init_input(ts);
 +	if (error)
 +		return error;
 +
 +	error = devm_request_threaded_irq(dev, spi->irq, NULL, fts_irq,
-+					  IRQF_ONESHOT, dev_name(dev), ts);
++					  IRQF_ONESHOT | IRQF_NO_AUTOEN,
++					  dev_name(dev), ts);
 +	if (error)
 +		return dev_err_probe(dev, error, "failed to request IRQ\n");
 +
-+	return input_register_device(ts->input);
++	error = input_register_device(ts->input);
++	if (error)
++		return error;
++
++	/* A display reset wipes the firmware, so start and stop with the panel */
++	if (drm_is_panel_follower(dev)) {
++		ts->panel_follower.funcs = &fts_panel_follower_funcs;
++		error = devm_drm_panel_add_follower(dev, &ts->panel_follower);
++		if (error)
++			return dev_err_probe(dev, error,
++					     "failed to follow the panel\n");
++		return 0;
++	}
++
++	error = fts_power_up(ts);
++	if (error)
++		return dev_err_probe(dev, error, "failed to start controller\n");
++
++	return 0;
 +}
 +
 +static int fts_suspend(struct device *dev)
 +{
-+	static const u8 reg = FTS_REG_POWER_MODE;
-+	static const u8 sleep = FTS_POWER_MODE_SLEEP;
 +	struct fts_ts *ts = dev_get_drvdata(dev);
-+	int error;
 +
-+	disable_irq(ts->spi->irq);
-+
-+	mutex_lock(&ts->lock);
-+	error = fts_write(ts, &reg, 1, &sleep, 1);
-+	mutex_unlock(&ts->lock);
-+
-+	/* Not worth aborting suspend. Resume starts from a reset anyway. */
-+	if (error)
-+		dev_warn(dev, "failed to enter sleep mode: %d\n", error);
++	if (!ts->panel_follower.funcs)
++		fts_power_down(ts);
 +
 +	return 0;
 +}
@@ -757,15 +854,8 @@ index 000000000..a6219db6b
 +static int fts_resume(struct device *dev)
 +{
 +	struct fts_ts *ts = dev_get_drvdata(dev);
-+	int error;
 +
-+	mutex_lock(&ts->lock);
-+	error = fts_start(ts, false);
-+	mutex_unlock(&ts->lock);
-+
-+	enable_irq(ts->spi->irq);
-+
-+	return error;
++	return ts->panel_follower.funcs ? 0 : fts_power_up(ts);
 +}
 +
 +static DEFINE_SIMPLE_DEV_PM_OPS(fts_pm_ops, fts_suspend, fts_resume);

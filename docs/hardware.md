@@ -14,9 +14,9 @@ The image holds two trees, SDM660 and SDM636. The SDM660 one applies here.
 | Part | Details | Mainline driver (v7.2.15-sdm660) |
 |---|---|---|
 | SoC | SDM660, PM660 + PM660L | yes |
-| Display bridge | Pixelworks Iris 3, "px8418"; reset gpio25; 1.8 V from L13A | **none found** |
-| Panel, variant 1 (default) | Tianma, FT8719, 1080x2340, video mode | `panel-ebbg-ft8719` is a different panel using the same chip |
-| Panel, variant 2 | HLT, HX83112A, 1080x2340, video mode | `panel-himax-hx83112a` is written for another phone |
+| Display bridge | Pixelworks Iris 3, "px8418"; reset gpio25; 1.8 V from L13A | none of its own; `kernel/0004-*.patch` puts it in bypass |
+| Panel, variant 1 (default) | Tianma, FT8719, 1080x2340, video mode | added by `kernel/0004-*.patch`, untested on a phone |
+| Panel, variant 2 | HLT, HX83112A, 1080x2340, video mode | same |
 | Panel control | reset gpio53, TE gpio59, PM660L WLED backlight, strings 0-2 | yes |
 | Touch, variant 1 | FocalTech on SPI `c178000`, CS0, 5 MHz | added by `kernel/0003-*.patch`, untested on a phone |
 | Touch, variant 2 | Himax on the same SPI bus, 10 MHz. The device tree says CS1, but the driver uses CS0 | `himax_hx83112b` supports HX83112A, but only over I2C |
@@ -34,13 +34,14 @@ both panels, and that is used here.
 
 ## The display bridge
 
-All picture data passes through the Iris chip, which has no mainline driver.
-The first draft avoids it by drawing into the memory the bootloader already
-shows on screen (0x9d400000). Consequences: no GPU acceleration through the
-normal display path, and the screen will probably not come back after being
-turned off.
+All picture data passes through the Iris chip, which mainline does not know.
+The `safe` device tree avoids it by drawing into the memory the bootloader
+already shows on screen (0x9d400000). Consequences: no GPU acceleration through
+the normal display path, and the screen will probably not come back after being
+turned off. The `tianma` and `hlt` device trees use a real display driver, which
+puts the Iris in bypass.
 
-A native display looks possible. HMD's
+The facts for that come from HMD's
 [kernel source for the Nokia 7.2](https://github.com/HMD-OSS-Archive/android_kernel_nokia_7.2)
 (Linux 4.4.153, Android 9 release 1.400) includes the full Iris 3 driver in
 `drivers/video/fbdev/msm/mdss_dsi_iris3*`. Its setup tables for both panels are
@@ -53,6 +54,37 @@ processing (`iris_abyp_lightup()` in `mdss_dsi_iris3_lp.c`). It sends the
 method, pulses on a dedicated GPIO, is out: this phone's tree has no such GPIO.
 Nokia ships with the bypass start-up turned off, so it is untested here. It can
 be tried from LineageOS; see [the test below](#testing-the-bypass-from-lineageos).
+
+### The display driver
+
+`kernel/0004-*.patch` adds `panel-nokia-daredevil`. It powers and resets both
+chips in Nokia's order, sends the two bypass commands, and then talks to the
+panel as if the Iris was not there. The rest is mainline code: the MSM display
+driver and the PM660L backlight. Not yet run on a phone. What has been checked:
+
+- In an emulated kernel with memory and lock checking on, it was compared with
+  the tables in Nokia's device tree, for both panels. The commands, their link
+  mode, the picture timings and the reset pulses are the same. All pauses are at
+  least as long.
+- Nothing is sent to the panel before the bypass, and errors on the link or the
+  reset lines always end with the power off.
+- Touch starts and stops with the panel. That is needed because resetting the
+  FT8719 wipes its touch firmware.
+- Mainline calculates the same DSI signal timings that Nokia's tree has, for
+  both panels.
+
+What only the phone can show:
+
+- Whether the bypass works at all. If it does not, the picture has to go through
+  the Iris the way Nokia does it, which needs its large setup tables.
+- Whether the bypassed link carries about 1 Gbit/s per lane cleanly.
+- Whether the panel's bias supply (LCDB in PM660L) stays on. Mainline has no
+  driver for it, so it is left as the bootloader set it.
+- Backlight behaviour. Current, voltage limit and strings are Nokia's values.
+
+The Tianma sequence has some two-byte packets that Nokia sends as "long" writes
+and mainline as "short" ones. The content is the same and panels treat them
+alike.
 
 ### The LineageOS kernel source
 
@@ -86,13 +118,6 @@ file beside it. Those pulse a GPIO whose number is never set in this kernel, so
 they would drive GPIO 0 instead. If the screen stays black, hold power to
 restart.
 
-Two models for a mainline driver:
-
-- The [PX8618 bridge driver](https://gitlab.nura.eco/nura/pmaports/-/merge_requests/10134)
-  for the Fairphone 5. It only handles power, clock and reset for a different
-  Pixelworks chip, controlled over I2C, so it is a skeleton and not a fit.
-- `panel-himax-hx83112a` and `panel-ebbg-ft8719` for the panel side.
-
 ## Differences from the Nokia 6.1 (`nokia-pl2`)
 
 The 6.1 is already in Nura and is the closest template, but these differ:
@@ -120,7 +145,8 @@ on a phone. What has been checked:
   extra ID check that HMD's code does after recovery. HMD's optional fast
   download mode is not used. Timing was not compared.
 - In an emulated kernel with memory and lock checking on, touches, damaged
-  reports, display resets, suspend and unloading behave as expected. So do bad
+  reports, display resets, suspend and unloading behave as expected, both on its
+  own and when it follows the display driver. So do bad
   or missing firmware and a missing chip.
 
 The simulated chip is based on HMD's code, so it cannot show where the real chip

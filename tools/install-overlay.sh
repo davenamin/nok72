@@ -7,7 +7,6 @@ here=$(cd "$(dirname "$0")/.." && pwd)
 dev=$1/device/testing
 linux=$dev/linux-postmarketos-qcom-sdm660
 config=$linux/config-postmarketos-qcom-sdm660.aarch64
-option=CONFIG_TOUCHSCREEN_FOCALTECH_FT8719_SPI
 changed=
 
 [ -f "$linux/APKBUILD" ] || { echo "no SDM660 kernel package in $1" >&2; exit 1; }
@@ -30,11 +29,15 @@ for file in "$here"/kernel/*.patch; do
 	last=$patch
 done
 
-if ! grep -q "^$option=m" "$config"; then
-	sed -i "s/^.*CONFIG_TOUCHSCREEN_HIMAX_HX83112B[ =].*\$/$option=m\n&/" "$config"
-	grep -q "^$option=m" "$config" || { echo "could not edit $config" >&2; exit 1; }
+# Enable a driver, listing it before the given neighbour in the config
+enable() {
+	grep -q "^$1=m" "$config" && return
+	sed -i "s/^.*$2[ =].*\$/$1=m\n&/" "$config"
+	grep -q "^$1=m" "$config" || { echo "could not edit $config" >&2; exit 1; }
 	changed=1
-fi
+}
+enable CONFIG_TOUCHSCREEN_FOCALTECH_FT8719_SPI CONFIG_TOUCHSCREEN_HIMAX_HX83112B
+enable CONFIG_DRM_PANEL_NOKIA_DAREDEVIL CONFIG_DRM_PANEL_NOVATEK_NT35510
 
 # A higher release makes pmbootstrap build this instead of downloading
 if [ "$changed" ]; then

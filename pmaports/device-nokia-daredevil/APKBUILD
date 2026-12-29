@@ -3,21 +3,27 @@ maintainer="nok72 developers <nok72@example.invalid>"
 pkgname=device-nokia-daredevil
 pkgdesc="HMD Global Nokia 7.2"
 pkgver=1
-pkgrel=1
+pkgrel=2
 url="https://postmarketos.org"
 license="MIT"
 arch="aarch64"
 options="!check !archcheck"
 depends="
 	firmware-nokia-daredevil
-	linux-postmarketos-qcom-sdm660
 	mkbootimg
 	postmarketos-base
 "
 makedepends="devicepkg-dev"
+subpackages="
+	$pkgname-kernel-safe:kernel_safe
+	$pkgname-kernel-tianma:kernel_tianma
+	$pkgname-kernel-hlt:kernel_hlt
+"
 source="
 	deviceinfo
 	kernel-cmdline.conf
+	modules-initfs.hlt
+	modules-initfs.tianma
 "
 
 build() {
@@ -28,7 +34,27 @@ package() {
 	devicepkg_package $startdir $pkgname
 }
 
+kernel_safe() {
+	pkgdesc="Uses the bootloader's display setup, for any panel (start with this)"
+	depends="linux-postmarketos-qcom-sdm660"
+	devicepkg_subpackage_kernel $startdir $pkgname $subpkgname
+}
+
+kernel_tianma() {
+	pkgdesc="Native display for the Tianma panel (not tested yet)"
+	depends="linux-postmarketos-qcom-sdm660"
+	devicepkg_subpackage_kernel $startdir $pkgname $subpkgname
+}
+
+kernel_hlt() {
+	pkgdesc="Native display for the HLT panel (not tested yet)"
+	depends="linux-postmarketos-qcom-sdm660"
+	devicepkg_subpackage_kernel $startdir $pkgname $subpkgname
+}
+
 sha512sums="
-7301cd4b42be2f06ba9152ee54dc9596e3c65acf17daf6be1c2496db05b3245de8fe8a399b65b71d542038a311edb15fafc3d5ebddf5ecf32821406ea9d42910  deviceinfo
+7f63982b0f6da69d476f897a478dcea4d157050426407e94106646b7dc628bb24c8c73278cdc786e0a60478a6e7cf9f824c9800aa60880b3fe8ae0d6b9476ec6  deviceinfo
 d9d3a38bff450f13b8ccae1b3bc0332f87dd88d5537479570b9f571b702547e463c9f14237bb4152dd13624d9c9442ae907ae1784390556d60049ec10138b403  kernel-cmdline.conf
+bd6b504da17a63d7e89b043994a2a000edf4f31e249ac07aec3090052ac206efdb28f73aa22408f79bfa138c229c2a6138eea6c048f4416ad405fd84e575d03a  modules-initfs.hlt
+bd6b504da17a63d7e89b043994a2a000edf4f31e249ac07aec3090052ac206efdb28f73aa22408f79bfa138c229c2a6138eea6c048f4416ad405fd84e575d03a  modules-initfs.tianma
 "

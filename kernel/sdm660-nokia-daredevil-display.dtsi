@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/*
+ * Native display of the Nokia 7.2, common to both panels
+ */
+
+#include "sdm660-nokia-daredevil.dts"
+#include <dt-bindings/clock/qcom,rpmcc.h>
+
+/ {
+	/*
+	 * The LCDB block in PM660L makes the panel's bias voltages. It has no
+	 * driver, so it stays on as the bootloader left it.
+	 */
+	lcdb_fixed: lcdb-regulator {
+		compatible = "regulator-fixed";
+		regulator-name = "lcdb";
+		regulator-always-on;
+		regulator-boot-on;
+	};
+};
+
+&mdss {
+	status = "okay";
+};
+
+&mdss_dsi0 {
+	#address-cells = <1>;
+	#size-cells = <0>;
+
+	vdd-supply = <&vreg_l1b_0p925>;
+	vdda-supply = <&vreg_l1a_1p2>;
+
+	status = "okay";
+
+	panel: panel@0 {
+		reg = <0>;
+
+		backlight = <&pm660l_wled>;
+		clocks = <&rpmcc RPM_SMD_LN_BB_CLK2>;
+		iris-reset-gpios = <&tlmm 25 GPIO_ACTIVE_LOW>;
+		reset-gpios = <&tlmm 53 GPIO_ACTIVE_LOW>;
+
+		iris-vdd-supply = <&vreg_l13a_1p8>;
+		vddio-supply = <&vreg_l11a_1p8>;
+		vddneg-supply = <&lcdb_fixed>;
+		vddpos-supply = <&lcdb_fixed>;
+
+		pinctrl-0 = <&iris_reset_default>, <&panel_reset_default>, <&panel_te_default>;
+		pinctrl-names = "default";
+
+		port {
+			panel_in: endpoint {
+				remote-endpoint = <&mdss_dsi0_out>;
+			};
+		};
+	};
+};
+
+&mdss_dsi0_out {
+	data-lanes = <0 1 2 3>;
+	remote-endpoint = <&panel_in>;
+};
+
+&mdss_dsi0_phy {
+	vcca-supply = <&vreg_l1b_0p925>;
+
+	status = "okay";
+};
+
+&mmss_smmu {
+	status = "okay";
+};
+
+&pm660l_wled {
+	qcom,current-boost-limit = <970>;
+	qcom,current-limit-microamp = <25000>;
+	qcom,num-strings = <3>;
+	qcom,ovp-millivolt = <29600>;
+	qcom,switching-freq = <800>;
+
+	status = "okay";
+};
+
+&tlmm {
+	iris_reset_default: iris-reset-default-state {
+		pins = "gpio25";
+		function = "gpio";
+		drive-strength = <8>;
+		bias-disable;
+	};
+
+	panel_reset_default: panel-reset-default-state {
+		pins = "gpio53";
+		function = "gpio";
+		drive-strength = <8>;
+		bias-disable;
+	};
+
+	panel_te_default: panel-te-default-state {
+		pins = "gpio59";
+		function = "mdp_vsync";
+		drive-strength = <2>;
+		bias-pull-down;
+	};
+};

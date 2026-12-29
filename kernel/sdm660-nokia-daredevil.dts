@@ -3,8 +3,11 @@
  * HMD Global Nokia 7.2 (DDV_sprout, "Daredevil")
  *
  * First bring-up: bootloader framebuffer, eMMC, microSD, keys, USB
- * peripheral mode and touch. Hardware facts come from the vendor device tree in the
- * TWRP 3.7.0 image; structure follows sdm630-nokia-pl2.dts and
+ * peripheral mode and touch. The native display is added by the -tianma and
+ * -hlt variants, depending on the panel that is fitted.
+ *
+ * Hardware facts come from the vendor device tree in the TWRP 3.7.0 image.
+ * The structure follows sdm630-nokia-pl2.dts and
  * sdm660-xiaomi-lavender-common.dtsi.
  */
 
@@ -42,8 +45,9 @@
 
 		/*
 		 * Keep using the picture pipeline the bootloader set up. The
-		 * panel sits behind a Pixelworks Iris (px8418) bridge that has
-		 * no mainline driver, so MDSS must stay disabled for now.
+		 * panel sits behind a Pixelworks Iris (px8418) display chip, and
+		 * the way the panel driver handles that is not proven yet. This
+		 * file does without MDSS, so that it works on both panels.
 		 */
 		framebuffer0: framebuffer@9d400000 {
 			compatible = "simple-framebuffer";
@@ -107,7 +111,7 @@
 	 * This is the touch controller of the Tianma panel. Phones with the HLT
 	 * panel have a Himax HX83112A on the same pins, which has no driver yet.
 	 */
-	touchscreen@0 {
+	touchscreen: touchscreen@0 {
 		compatible = "focaltech,ft8719-spi";
 		reg = <0>;
 		spi-max-frequency = <5000000>;
@@ -255,6 +259,14 @@
 			regulator-enable-ramp-delay = <200>;
 		};
 
+		/* The vendor's DSI driver asks for 1.2 V to 1.25 V */
+		vreg_l1a_1p2: l1 {
+			regulator-min-microvolt = <1200000>;
+			regulator-max-microvolt = <1250000>;
+			regulator-enable-ramp-delay = <250>;
+			regulator-allow-set-load;
+		};
+
 		/* eMMC signalling, vendor uses exactly 1.8 V */
 		vreg_l8a_1p8: l8 {
 			regulator-min-microvolt = <1800000>;
@@ -270,9 +282,9 @@
 			regulator-allow-set-load;
 		};
 
-		/* Touch controller and camera I/O */
+		/* Panel, touch controller and camera I/O */
 		vreg_l11a_1p8: l11 {
-			regulator-min-microvolt = <1780000>;
+			regulator-min-microvolt = <1800000>;
 			regulator-max-microvolt = <1950000>;
 			regulator-enable-ramp-delay = <250>;
 		};
@@ -282,7 +294,7 @@
 		 * Iris display bridge.
 		 */
 		vreg_l13a_1p8: l13 {
-			regulator-min-microvolt = <1780000>;
+			regulator-min-microvolt = <1800000>;
 			regulator-max-microvolt = <1950000>;
 			regulator-enable-ramp-delay = <250>;
 			regulator-boot-on;

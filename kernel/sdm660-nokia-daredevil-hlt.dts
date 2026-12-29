@@ -1,0 +1,20 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/*
+ * Nokia 7.2 with an HLT panel (Himax HX83112A)
+ */
+
+/dts-v1/;
+
+#include "sdm660-nokia-daredevil-display.dtsi"
+
+/ {
+	model = "HMD Global Nokia 7.2 (HLT)";
+	compatible = "nokia,daredevil-hlt", "qcom,sdm660";
+};
+
+&panel {
+	compatible = "nokia,daredevil-panel-hlt";
+};
+
+/* This panel has a Himax touch controller instead, without a driver so far */
+/delete-node/ &touchscreen;
