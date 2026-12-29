@@ -1,0 +1,7 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/*
+ * Nokia 7.2 with an HLT panel, all features
+ */
+
+#include "sdm660-nokia-daredevil-hlt.dts"
+#include "sdm660-nokia-daredevil-full.dtsi"

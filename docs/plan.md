@@ -81,7 +81,7 @@ separately, so a fault in one does not hide behind another.
 
 | Item | What is there | What is missing | Likely? |
 |---|---|---|---|
-| **Graphics (GPU)** | Kernel and Mesa support, used by all sister phones. Firmware is on the phone's `vendor` partition and in a Nura package. | A few lines in the device tree, two packages | very |
+| **Graphics (GPU)** | Kernel and Mesa support, used by all sister phones. Firmware is on the phone's `vendor` partition and in a Nura package. | **Built**, untested on the phone ([details](hardware.md#graphics)) | very |
 | **Battery level** | Driver for the PM660 gauge | Battery details, known for both battery makes: 3500 mAh, 4.4 V | very |
 | **Charging** | Driver for the PM660 charger. No second charger chip to handle. | Device tree entries and Nokia's limits | likely |
 | **Wi-Fi** | Driver and services. Firmware is on the phone. | Device tree entries. A board file, `board-2.bin`, may have to be made from the phone's own data. | likely |
@@ -135,15 +135,15 @@ Wait for the mobile data and USB-C work to settle rather than carry copies of it
 
 Without the phone, in this order:
 
-1. Graphics
+1. Graphics (built)
 2. Battery level and charging
 3. Wi-Fi and Bluetooth
 4. Sound
 5. Vibration, LED, flashlight
 6. The short start-up list as a backup for the display
 
-These go into separate builds, so `safe` stays as simple as possible for the
-first boot.
+These go into the separate `tianma-full` and `hlt-full` builds, so `safe` stays
+as simple as possible for the first boot.
 
 With the phone, stages 0 and 1 come first. They need a computer with a USB cable
 and, for keeping Android, a microSD card. The bypass test result matters most.

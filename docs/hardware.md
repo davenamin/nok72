@@ -175,6 +175,30 @@ the one inside the LineageOS 21 kernel.
 **Himax HX83112A (HLT panel):** no driver yet. Mainline's `himax_hx83112b`
 supports this chip, but only over I2C and without loading firmware.
 
+## Graphics
+
+The GPU is an Adreno 512. The `-full` device trees switch it on, with the same
+settings as the Redmi Note 7. Not yet run on a phone, and no emulator has this
+GPU, so the GPU itself has not been tested at all. What has been checked:
+
+- The driver handles the special cases that Nokia's tree lists for this chip,
+  and reads the speed grade from the same place.
+- `a512_zap`, a small program that the phone's secure area checks before the GPU
+  may start, loads from a copy of the phone's `vendor` partition in an emulator.
+  Nura's `msm-firmware-loader` finds it, and it arrives unchanged. With an empty
+  `vendor` partition in the running slot it is not found.
+- The images with it still start in an emulator.
+
+Things to know:
+
+- The kernel limits the GPU to 588 MHz. Nokia allows up to 750 MHz, depending on
+  the chip's grade. The kernel cannot control the voltage that needs yet.
+- The `safe` variant cannot use it. Mesa does not connect this GPU to the simple
+  screen driver that `safe` uses.
+- Nura's `soc-qcom-sdm660` package sets `FD_MESA_DEBUG=noblit`, which avoids
+  drawing errors on these GPUs.
+- To rule the GPU out when looking for a fault, use the variant without `-full`.
+
 ## Modem
 
 [cherniy-exe/sdm660-modem](https://github.com/cherniy-exe/sdm660-modem) (Russian)

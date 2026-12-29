@@ -3,7 +3,7 @@ maintainer="nok72 developers <nok72@example.invalid>"
 pkgname=device-nokia-daredevil
 pkgdesc="HMD Global Nokia 7.2"
 pkgver=1
-pkgrel=2
+pkgrel=3
 url="https://postmarketos.org"
 license="MIT"
 arch="aarch64"
@@ -18,12 +18,24 @@ subpackages="
 	$pkgname-kernel-safe:kernel_safe
 	$pkgname-kernel-tianma:kernel_tianma
 	$pkgname-kernel-hlt:kernel_hlt
+	$pkgname-kernel-tianma-full:kernel_tianma_full
+	$pkgname-kernel-hlt-full:kernel_hlt_full
 "
 source="
 	deviceinfo
 	kernel-cmdline.conf
 	modules-initfs.hlt
+	modules-initfs.hlt_full
 	modules-initfs.tianma
+	modules-initfs.tianma_full
+"
+
+# Needed by the -full variants
+_full_depends="
+	firmware-qcom-adreno-a530
+	linux-postmarketos-qcom-sdm660
+	msm-firmware-loader
+	soc-qcom-sdm660
 "
 
 build() {
@@ -52,9 +64,23 @@ kernel_hlt() {
 	devicepkg_subpackage_kernel $startdir $pkgname $subpkgname
 }
 
+kernel_tianma_full() {
+	pkgdesc="Like tianma, plus graphics acceleration (not tested yet)"
+	depends="$_full_depends"
+	devicepkg_subpackage_kernel $startdir $pkgname $subpkgname
+}
+
+kernel_hlt_full() {
+	pkgdesc="Like hlt, plus graphics acceleration (not tested yet)"
+	depends="$_full_depends"
+	devicepkg_subpackage_kernel $startdir $pkgname $subpkgname
+}
+
 sha512sums="
-7f63982b0f6da69d476f897a478dcea4d157050426407e94106646b7dc628bb24c8c73278cdc786e0a60478a6e7cf9f824c9800aa60880b3fe8ae0d6b9476ec6  deviceinfo
+09031a009b95b2cb6ae5ca82fe367f7be66c9b9b8ac2744f9b68f04a2718c991f368cf163823ac17d4679439e4a6c1ea99f8bb3f09123294bd421d5c97dd1001  deviceinfo
 d9d3a38bff450f13b8ccae1b3bc0332f87dd88d5537479570b9f571b702547e463c9f14237bb4152dd13624d9c9442ae907ae1784390556d60049ec10138b403  kernel-cmdline.conf
 bd6b504da17a63d7e89b043994a2a000edf4f31e249ac07aec3090052ac206efdb28f73aa22408f79bfa138c229c2a6138eea6c048f4416ad405fd84e575d03a  modules-initfs.hlt
+bd6b504da17a63d7e89b043994a2a000edf4f31e249ac07aec3090052ac206efdb28f73aa22408f79bfa138c229c2a6138eea6c048f4416ad405fd84e575d03a  modules-initfs.hlt_full
 bd6b504da17a63d7e89b043994a2a000edf4f31e249ac07aec3090052ac206efdb28f73aa22408f79bfa138c229c2a6138eea6c048f4416ad405fd84e575d03a  modules-initfs.tianma
+bd6b504da17a63d7e89b043994a2a000edf4f31e249ac07aec3090052ac206efdb28f73aa22408f79bfa138c229c2a6138eea6c048f4416ad405fd84e575d03a  modules-initfs.tianma_full
 "

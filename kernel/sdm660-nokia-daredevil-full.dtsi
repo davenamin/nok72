@@ -1,0 +1,14 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/*
+ * Everything beyond a working screen on the Nokia 7.2. Kept apart so that the
+ * display can be tested without it.
+ */
+
+&adreno_gpu {
+	status = "okay";
+};
+
+/* Signed by the phone's maker, so it is read from the phone's vendor partition */
+&adreno_gpu_zap {
+	firmware-name = "a512_zap.mdt";
+};

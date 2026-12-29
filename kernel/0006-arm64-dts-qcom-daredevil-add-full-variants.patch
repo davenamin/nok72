@@ -1,0 +1,76 @@
+From: nok72 developers <nok72@example.invalid>
+Subject: [PATCH] arm64: dts: qcom: sdm660-nokia-daredevil: Add variants with the GPU
+
+Keep the variants that only have the display, to test it on its own.
+---
+ arch/arm64/boot/dts/qcom/Makefile                          |  4 ++++
+ arch/arm64/boot/dts/qcom/sdm660-nokia-daredevil-full.dtsi  | 14 ++++++++++++++
+ .../boot/dts/qcom/sdm660-nokia-daredevil-hlt-full.dts      |  7 +++++++
+ .../boot/dts/qcom/sdm660-nokia-daredevil-tianma-full.dts   |  7 +++++++
+ 4 files changed, 32 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/qcom/Makefile b/arch/arm64/boot/dts/qcom/Makefile
+index 2f5bf712b..77e0ca51d 100644
+--- a/arch/arm64/boot/dts/qcom/Makefile
++++ b/arch/arm64/boot/dts/qcom/Makefile
+@@ -323,10 +323,14 @@ dtb-$(CONFIG_ARCH_QCOM)	+= sdm660-bbry-athena-syna.dtb
+ # The bootloader applies the overlay in the dtbo partition, which needs symbols
+ DTC_FLAGS_sdm660-nokia-daredevil := -@
+ DTC_FLAGS_sdm660-nokia-daredevil-hlt := -@
++DTC_FLAGS_sdm660-nokia-daredevil-hlt-full := -@
+ DTC_FLAGS_sdm660-nokia-daredevil-tianma := -@
++DTC_FLAGS_sdm660-nokia-daredevil-tianma-full := -@
+ dtb-$(CONFIG_ARCH_QCOM)	+= sdm660-nokia-daredevil.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= sdm660-nokia-daredevil-hlt.dtb
++dtb-$(CONFIG_ARCH_QCOM)	+= sdm660-nokia-daredevil-hlt-full.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= sdm660-nokia-daredevil-tianma.dtb
++dtb-$(CONFIG_ARCH_QCOM)	+= sdm660-nokia-daredevil-tianma-full.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= sdm660-vsmart-zangyapro.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= sdm660-xiaomi-clover.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= sdm660-xiaomi-clover-plus.dtb
+diff --git a/arch/arm64/boot/dts/qcom/sdm660-nokia-daredevil-full.dtsi b/arch/arm64/boot/dts/qcom/sdm660-nokia-daredevil-full.dtsi
+new file mode 100644
+index 000000000..1739717ac
+--- /dev/null
++++ b/arch/arm64/boot/dts/qcom/sdm660-nokia-daredevil-full.dtsi
+@@ -0,0 +1,14 @@
++// SPDX-License-Identifier: BSD-3-Clause
++/*
++ * Everything beyond a working screen on the Nokia 7.2. Kept apart so that the
++ * display can be tested without it.
++ */
++
++&adreno_gpu {
++	status = "okay";
++};
++
++/* Signed by the phone's maker, so it is read from the phone's vendor partition */
++&adreno_gpu_zap {
++	firmware-name = "a512_zap.mdt";
++};
+diff --git a/arch/arm64/boot/dts/qcom/sdm660-nokia-daredevil-hlt-full.dts b/arch/arm64/boot/dts/qcom/sdm660-nokia-daredevil-hlt-full.dts
+new file mode 100644
+index 000000000..3a8dca020
+--- /dev/null
++++ b/arch/arm64/boot/dts/qcom/sdm660-nokia-daredevil-hlt-full.dts
+@@ -0,0 +1,7 @@
++// SPDX-License-Identifier: BSD-3-Clause
++/*
++ * Nokia 7.2 with an HLT panel, all features
++ */
++
++#include "sdm660-nokia-daredevil-hlt.dts"
++#include "sdm660-nokia-daredevil-full.dtsi"
+diff --git a/arch/arm64/boot/dts/qcom/sdm660-nokia-daredevil-tianma-full.dts b/arch/arm64/boot/dts/qcom/sdm660-nokia-daredevil-tianma-full.dts
+new file mode 100644
+index 000000000..38eea1d02
+--- /dev/null
++++ b/arch/arm64/boot/dts/qcom/sdm660-nokia-daredevil-tianma-full.dts
+@@ -0,0 +1,7 @@
++// SPDX-License-Identifier: BSD-3-Clause
++/*
++ * Nokia 7.2 with a Tianma panel, all features
++ */
++
++#include "sdm660-nokia-daredevil-tianma.dts"
++#include "sdm660-nokia-daredevil-full.dtsi"

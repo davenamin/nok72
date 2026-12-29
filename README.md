@@ -18,6 +18,7 @@ there is unknown.
 | `kernel/0003-*.patch` | Driver for the FocalTech touch controller |
 | `kernel/0004-*.patch` | Driver for both display panels |
 | `kernel/0005-*.patch` | The device trees with native display |
+| `kernel/0006-*.patch` | The `-full` device trees, which add graphics acceleration |
 | `tools/get-touch-firmware.py` | Extracts the touch firmware from HMD's source again |
 | `pmaports/device-nokia-daredevil/` | Nura device package |
 | `pmaports/firmware-nokia-daredevil/` | Touch firmware package |
@@ -35,7 +36,7 @@ there is unknown.
 Screen, internal storage, microSD, buttons, USB networking to a computer, and
 touch on one of the two panel versions.
 
-Left off on purpose until that boots: GPU, modem, Wi-Fi, Bluetooth, audio,
+Graphics acceleration is in the separate `-full` choices. Left off for now: modem, Wi-Fi, Bluetooth, audio,
 charging, cameras, sensors, NFC and fingerprint.
 **The phone will not manage charging from Linux at this stage.**
 
@@ -49,8 +50,9 @@ only the display setup differs.
 | `safe` | Keeps the picture the bootloader set up. Works with either panel. The screen will probably not come back after being turned off. | Tianma panel only |
 | `tianma` | Native, for the Tianma panel | yes |
 | `hlt` | Native, for the HLT panel | no |
+| `tianma-full`, `hlt-full` | Same as above, plus graphics acceleration | same |
 
-**Start with `safe`.** The other two rely on a mode of the display chip that
+**Start with `safe`.** The others rely on a mode of the display chip that
 Nokia does not use, so they may give a black screen. The
 [bypass test](docs/hardware.md#testing-the-bypass-from-lineageos) in LineageOS
 shows whether that mode works, and also which panel the phone has.
@@ -120,6 +122,24 @@ wrong. To go back, hold the power button to restart, then return to the other
 slot as above. How it works and what has been checked is in the
 [hardware notes](docs/hardware.md#the-display-bridge).
 
+## Graphics acceleration
+
+Try this only after `tianma` or `hlt` shows a picture. Choose the matching
+`-full` variant and build with `--zap` again. New features will be added to these
+two, so the plain ones stay available for finding faults.
+
+One firmware file comes from the phone's `vendor` partition in the slot that is
+running, so that partition must not be empty. If the file is missing, the screen
+still works but drawing is slow. To check:
+
+```sh
+dmesg | grep -iE 'adreno|zap|gpu'
+```
+
+`Unable to load a512_zap.mdt` means the file was not found. One such message
+early in the start-up is normal. More in the
+[hardware notes](docs/hardware.md#graphics).
+
 ## Touch
 
 The touch driver has not run on a phone yet. It needs the full system installed
@@ -133,7 +153,8 @@ FocalTech or HMD and is not covered by an open licence that we know of. HMD
 published it inside its [kernel source][hmd]. `tools/get-touch-firmware.py`
 extracts the identical file from there.
 
-It is the only device firmware used so far. Wi-Fi, modem and GPU will need more
-once they are enabled.
+The graphics firmware is not in this repository: one part is a Nura package, the
+other is read from the phone. Wi-Fi and modem will need more once they are
+enabled.
 
 [hmd]: https://github.com/HMD-OSS-Archive/android_kernel_nokia_7.2

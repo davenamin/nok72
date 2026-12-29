@@ -1,0 +1,7 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/*
+ * Nokia 7.2 with a Tianma panel, all features
+ */
+
+#include "sdm660-nokia-daredevil-tianma.dts"
+#include "sdm660-nokia-daredevil-full.dtsi"
