@@ -1,0 +1,3 @@
+# Keep Nokia's files exactly as they are
+/stock/** -text linguist-vendored
+/stock/README.md text linguist-vendored=false

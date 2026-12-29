@@ -287,7 +287,7 @@ code of the kernel driver, all 25 were found unchanged. With an empty partition
 the script says so and the start-up goes on.
 
 The same emulator test passed with the 25 calibration files from
-[Nokia's own software](stock.md). They have the expected names and differ from
+[Nokia's own software](../stock/README.md). They have the expected names and differ from
 those of the sister phones, so it was right not to borrow a finished file. Which
 one of the 25 this phone uses is only known once its Wi-Fi firmware has started.
 Nokia's modem firmware fits the memory reserved for it, and names the Wi-Fi
@@ -347,9 +347,9 @@ Both overlays apply to it with `fdtoverlay`, so `dtbo` should not need erasing.
 | Bluetooth | the phone's own `bluetooth` partition, not in LineageOS |
 | DSP libraries | the phone's own `dsp` partition, not in LineageOS |
 
-These are proprietary files and are not stored in this repository.
-`tools/get-stock-files.sh` downloads an older version of most of them for
-reference ([more](stock.md)). The
+These are proprietary files. Nura takes them from the phone or from its own
+packages. Older copies of most are in [`stock/`](../stock/README.md) for reference,
+but not the modem, Bluetooth and DSP library files. The
 September 2024 LineageOS build uses Nokia's own vendor partition from stock
 Android 10 build 2.340 (June 2020).
 

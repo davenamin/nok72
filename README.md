@@ -24,10 +24,10 @@ there is unknown.
 | `pmaports/device-nokia-daredevil/` | Nura device package |
 | `pmaports/firmware-nokia-daredevil/` | Touch firmware package |
 | `pmaports/firmware-nokia-daredevil-wifi/` | Prepares the phone's own Wi-Fi calibration data for the driver |
+| `stock/` | Files from Nokia's original software, for reference and tests ([more](stock/README.md)) |
 | `tools/install-overlay.sh` | Adds the patches and packages to a pmaports checkout |
 | `tools/build-dtb.sh` | Compiles the device tree on its own (the kernel tree needs patch 0002) |
 | `tools/backup-partitions.py` | Copies the phone's partitions to a computer |
-| `tools/get-stock-files.sh` | Downloads parts of Nokia's original software, only for reference and tests ([more](docs/stock.md)) |
 | `tools/make-debug-image.py` | Makes a boot image that stops at a shell |
 | `docs/plan.md` | The plan: stages, what is likely to work, what comes next |
 | `docs/backup.md` | How to back up the phone |
@@ -232,8 +232,10 @@ FocalTech or HMD and is not covered by an open licence that we know of. HMD
 published it inside its [kernel source][hmd]. `tools/get-touch-firmware.py`
 extracts the identical file from there.
 
-The graphics firmware is not in this repository: one part is a Nura package, the
-other is read from the phone. The Wi-Fi, Bluetooth and modem firmware is also read
-from the phone.
+The graphics, Wi-Fi, Bluetooth and modem firmware is read from the phone, except
+for one graphics part that is a Nura package. `stock/` holds older copies of
+some of it for reference. Nothing there gets installed. Those files belong to HMD,
+Qualcomm, Pixelworks and others and are not covered by an open licence that we
+know of, unless a file says so itself.
 
 [hmd]: https://github.com/HMD-OSS-Archive/android_kernel_nokia_7.2
