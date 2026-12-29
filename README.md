@@ -25,6 +25,7 @@ there is unknown.
 | `tools/build-dtb.sh` | Compiles the device tree on its own (the kernel tree needs patch 0002) |
 | `tools/backup-partitions.py` | Copies the phone's partitions to a computer |
 | `tools/make-debug-image.py` | Makes a boot image that stops at a shell |
+| `docs/plan.md` | The plan: stages, what is likely to work, what comes next |
 | `docs/backup.md` | How to back up the phone |
 | `docs/hardware.md` | What the phone contains, and where each fact came from |
 | `docs/iris.md` | Register map of the display chip between processor and panel |

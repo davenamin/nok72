@@ -24,7 +24,7 @@ The image holds two trees, SDM660 and SDM636. The SDM660 one applies here.
 | NFC | `sec-nfc` on I2C `c1b6000`, address 0x27 | `s3fwrn5` likely |
 | SAR sensor | `abov_sar` on I2C `c1b7000`, address 0x20 | not checked |
 | Fingerprint | Sunwave, Silead or CDFinger; IRQ gpio72, reset gpio20 | no |
-| Cameras | S5KGM1SP rear, S5K3T1SP front, HI846 or GC8034 wide, HI556 | not checked |
+| Cameras | S5KGM1SP rear, S5K3T1SP front, HI846 or GC8034 wide, HI556 | HI846 only; HI556 has a driver without device tree support |
 | Wi-Fi, Bluetooth | WCN3990 | yes, needs firmware from the phone |
 | microSD | card detect gpio54 | yes |
 | Keys | power; volume down on PMIC reset line; volume up on PM660L gpio7; gpio75 and gpio113 also set up as keys | yes |
