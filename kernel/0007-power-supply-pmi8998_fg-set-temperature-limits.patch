@@ -1,0 +1,82 @@
+From: nok72 developers <nok72@example.invalid>
+Subject: [PATCH] power: supply: pmi8998_fg: Set the battery temperature limits
+
+The charger slows down or stops when the battery is too cold or too hot, in
+hardware, with limits that are kept by the fuel gauge. The vendor driver
+programs them at every start, while this one only read them, so that they
+depended on what ran before. Program them if the battery node has them.
+---
+ drivers/power/supply/pmi8998_fg.c | 53 +++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 53 insertions(+)
+
+diff --git a/drivers/power/supply/pmi8998_fg.c b/drivers/power/supply/pmi8998_fg.c
+index 2faae81b8..9fd9b685c 100644
+--- a/drivers/power/supply/pmi8998_fg.c
++++ b/drivers/power/supply/pmi8998_fg.c
+@@ -298,6 +298,55 @@ static int pmi8998_fg_get_temp_threshold(struct pmi8998_fg_chip *chip,
+ 	return 0;
+ }
+ 
++/**
++ * @brief pmi8998_fg_set_temp_thresholds() - Program the battery's temperature limits
++ *
++ * The charger reduces or stops charging in hardware when the battery is
++ * outside of these limits. The bootloader is not known to set them, so use the
++ * ones from the battery node, if it has them, instead of what is there.
++ *
++ * @param chip Pointer to chip
++ * @return int 0 on success, negative errno on error
++ */
++static int pmi8998_fg_set_temp_thresholds(struct pmi8998_fg_chip *chip)
++{
++	struct power_supply_battery_info *info = chip->batt_psy->battery_info;
++	u8 val[4];
++	int temp[4];
++	int i, ret;
++
++	if (!info || info->temp_min == INT_MIN || info->temp_max == INT_MAX ||
++	    info->temp_alert_min == INT_MIN || info->temp_alert_max == INT_MAX)
++		return 0;
++
++	/* In the order of the registers: cold, cool, warm, hot */
++	temp[0] = info->temp_min;
++	temp[1] = info->temp_alert_min;
++	temp[2] = info->temp_alert_max;
++	temp[3] = info->temp_max;
++
++	for (i = 0; i < ARRAY_SIZE(temp); i++) {
++		if (temp[i] < -30 || temp[i] > 97 || (i && temp[i] < temp[i - 1])) {
++			dev_err(chip->dev, "Invalid battery temperature limits\n");
++			return -EINVAL;
++		}
++
++		/* Resolution is 0.5C. Base is -30C. */
++		val[i] = (temp[i] + 30) * 2;
++	}
++
++	for (i = 0; i < ARRAY_SIZE(val); i++) {
++		ret = pmi8998_fg_write(chip, &val[i], BATT_INFO_JEITA_COLD + i, 1);
++		if (ret) {
++			dev_err(chip->dev, "Failed to set temperature limit %d: %d\n",
++				i, ret);
++			return ret;
++		}
++	}
++
++	return 0;
++}
++
+ /************************
+  * BATTERY POWER SUPPLY
+  * **********************/
+@@ -647,6 +696,10 @@ static int pmi8998_fg_probe(struct platform_device *pdev)
+ 		return PTR_ERR(chip->batt_psy);
+ 	}
+ 
++	ret = pmi8998_fg_set_temp_thresholds(chip);
++	if (ret)
++		return ret;
++
+ 	platform_set_drvdata(pdev, chip);
+ 
+ 	/* Get soc-delta IRQ */

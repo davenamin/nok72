@@ -4,6 +4,29 @@
  * display can be tested without it.
  */
 
+/ {
+	/*
+	 * The limits are the phone maker's. Phones have one of two batteries,
+	 * by ATL or Veken, with the same limits.
+	 *
+	 * The maker also allows 2 A into the battery. That is not given here,
+	 * as the charger driver would take it as the limit for wall chargers in
+	 * place of its own 1.5 A, and nothing lowers it yet when the phone gets
+	 * warm. The driver limits the battery current to 1.95 A by itself.
+	 */
+	battery: battery {
+		compatible = "simple-battery";
+
+		charge-full-design-microamp-hours = <3500000>;
+		voltage-min-design-microvolt = <3400000>;
+		voltage-max-design-microvolt = <4400000>;
+
+		/* Charge slower outside of alert, and not at all outside of range */
+		alert-celsius = <10 45>;
+		operating-range-celsius = <0 52>;
+	};
+};
+
 &adreno_gpu {
 	status = "okay";
 };
@@ -11,4 +34,21 @@
 /* Signed by the phone's maker, so it is read from the phone's vendor partition */
 &adreno_gpu_zap {
 	firmware-name = "a512_zap.mdt";
+};
+
+&pm660_charger {
+	monitored-battery = <&battery>;
+
+	status = "okay";
+};
+
+&pm660_fg {
+	monitored-battery = <&battery>;
+	power-supplies = <&pm660_charger>;
+
+	status = "okay";
+};
+
+&pm660_rradc {
+	status = "okay";
 };

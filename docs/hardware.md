@@ -199,6 +199,50 @@ Things to know:
   drawing errors on these GPUs.
 - To rule the GPU out when looking for a fault, use the variant without `-full`.
 
+## Battery and charging
+
+The PM660 power chip holds both the charger and the battery gauge. Nokia's device
+tree lists two batteries, by ATL and Veken, with the same limits. There is no
+second charger chip. The `-full` device trees switch on the kernel's drivers for
+both parts.
+
+| | Nokia | Here |
+|---|---|---|
+| Full battery voltage | 4.40 V, which the chip rounds to 4.395 V | same |
+| Current into the battery | 2.0 A | 1.95 A, fixed in the driver |
+| Current from a wall charger | 2.0 A | 1.5 A |
+| Current from a computer | 0.5 A | 0.5 A, or 1.5 A from a marked charging port |
+| No charging below / above | 0 °C / 52 °C | same |
+| Reduced charging below / above | 10 °C / 45 °C | same |
+| Quick Charge (above 5 V) | allowed | off |
+
+- **Temperature limits.** Nokia's driver writes them to the chip at every start.
+  The mainline driver only read them, so without Android they would have been
+  whatever the chip or bootloader left there. Patch 0007 writes them. The chip
+  is built to act on them by itself, without Linux. How much it reduces charging
+  between the two limits is left as the chip has it, as in Nokia's driver.
+- **Wall chargers.** Nokia lowers the current in steps when the phone gets warm.
+  Nothing does that here yet, so the lower 1.5 A is kept on purpose. A full
+  charge will take longer than in Android.
+- **Battery level.** The gauge needs a description of the battery, which Android
+  and possibly the bootloader load into it. It stays there as long as the battery
+  has some charge. If the percentage is wrong after the battery was completely
+  empty, starting LineageOS once should fix it. The charging limits do not depend
+  on this.
+- **When charging ends** (150 mA in Nokia's settings) is also kept in the gauge
+  and not written by the mainline driver.
+
+Tested in an emulator with both real drivers and a simulated PM660 that records
+every write. Starting from registers that were all 0x00 and all 0xff, the drivers
+wrote the values above. A wall charger, a computer port, a full battery, a hot
+battery and too high a voltage were reported correctly. Nonsense temperature
+limits are refused, and phones without limits in their device tree are not
+affected. The simulation cannot show how the real chip reacts.
+
+Sources: the `qcom,qpnp-smb2`, `qpnp,fg` and `qcom,battery-data` nodes in the
+phone's device tree, and `qpnp-smb2.c` and `qpnp-fg-gen3.c` in [HMD's kernel
+source](https://github.com/HMD-OSS-Archive/android_kernel_nokia_7.2).
+
 ## Modem
 
 [cherniy-exe/sdm660-modem](https://github.com/cherniy-exe/sdm660-modem) (Russian)

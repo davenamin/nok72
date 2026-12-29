@@ -82,8 +82,8 @@ separately, so a fault in one does not hide behind another.
 | Item | What is there | What is missing | Likely? |
 |---|---|---|---|
 | **Graphics (GPU)** | Kernel and Mesa support, used by all sister phones. Firmware is on the phone's `vendor` partition and in a Nura package. | **Built**, untested on the phone ([details](hardware.md#graphics)) | very |
-| **Battery level** | Driver for the PM660 gauge | Battery details, known for both battery makes: 3500 mAh, 4.4 V | very |
-| **Charging** | Driver for the PM660 charger. No second charger chip to handle. | Device tree entries and Nokia's limits | likely |
+| **Battery level** | Driver for the PM660 gauge | **Built**, untested on the phone ([details](hardware.md#battery-and-charging)) | very |
+| **Charging** | Driver for the PM660 charger. No second charger chip to handle. | **Built**, untested on the phone. Nokia's temperature limits needed a small driver change. | likely |
 | **Wi-Fi** | Driver and services. Firmware is on the phone. | Device tree entries. A board file, `board-2.bin`, may have to be made from the phone's own data. | likely |
 | **Bluetooth** | Driver. Firmware is on the phone. | Device tree entry | likely |
 | **Vibration, status LED, flashlight** | Drivers | Device tree entries, values known | very |
@@ -92,8 +92,8 @@ separately, so a fault in one does not hide behind another.
 | **Video decoding** | Driver | Firmware location | fair |
 
 **Charging is a safety matter.** The limits must be Nokia's, and the first charge
-must be watched with a USB power meter or at least by feeling for heat. Until
-then, charge in LineageOS.
+must be watched as described in the [README](../README.md#battery-and-charging).
+Until then, charge in LineageOS.
 
 Order: graphics, battery level, charging, Wi-Fi and Bluetooth, sound, the rest.
 
@@ -136,7 +136,7 @@ Wait for the mobile data and USB-C work to settle rather than carry copies of it
 Without the phone, in this order:
 
 1. Graphics (built)
-2. Battery level and charging
+2. Battery level and charging (built)
 3. Wi-Fi and Bluetooth
 4. Sound
 5. Vibration, LED, flashlight

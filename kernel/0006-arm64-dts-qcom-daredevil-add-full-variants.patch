@@ -1,13 +1,13 @@
 From: nok72 developers <nok72@example.invalid>
-Subject: [PATCH] arm64: dts: qcom: sdm660-nokia-daredevil: Add variants with the GPU
+Subject: [PATCH] arm64: dts: qcom: sdm660-nokia-daredevil: Add variants with GPU and charging
 
 Keep the variants that only have the display, to test it on its own.
 ---
- arch/arm64/boot/dts/qcom/Makefile                          |  4 ++++
- arch/arm64/boot/dts/qcom/sdm660-nokia-daredevil-full.dtsi  | 14 ++++++++++++++
- .../boot/dts/qcom/sdm660-nokia-daredevil-hlt-full.dts      |  7 +++++++
- .../boot/dts/qcom/sdm660-nokia-daredevil-tianma-full.dts   |  7 +++++++
- 4 files changed, 32 insertions(+)
+ arch/arm64/boot/dts/qcom/Makefile                  |  4 ++
+ .../boot/dts/qcom/sdm660-nokia-daredevil-full.dtsi | 54 ++++++++++++++++++++++
+ .../dts/qcom/sdm660-nokia-daredevil-hlt-full.dts   |  7 +++
+ .../qcom/sdm660-nokia-daredevil-tianma-full.dts    |  7 +++
+ 4 files changed, 72 insertions(+)
 
 diff --git a/arch/arm64/boot/dts/qcom/Makefile b/arch/arm64/boot/dts/qcom/Makefile
 index 2f5bf712b..77e0ca51d 100644
@@ -30,15 +30,38 @@ index 2f5bf712b..77e0ca51d 100644
  dtb-$(CONFIG_ARCH_QCOM)	+= sdm660-xiaomi-clover-plus.dtb
 diff --git a/arch/arm64/boot/dts/qcom/sdm660-nokia-daredevil-full.dtsi b/arch/arm64/boot/dts/qcom/sdm660-nokia-daredevil-full.dtsi
 new file mode 100644
-index 000000000..1739717ac
+index 000000000..62ebc03b6
 --- /dev/null
 +++ b/arch/arm64/boot/dts/qcom/sdm660-nokia-daredevil-full.dtsi
-@@ -0,0 +1,14 @@
+@@ -0,0 +1,54 @@
 +// SPDX-License-Identifier: BSD-3-Clause
 +/*
 + * Everything beyond a working screen on the Nokia 7.2. Kept apart so that the
 + * display can be tested without it.
 + */
++
++/ {
++	/*
++	 * The limits are the phone maker's. Phones have one of two batteries,
++	 * by ATL or Veken, with the same limits.
++	 *
++	 * The maker also allows 2 A into the battery. That is not given here,
++	 * as the charger driver would take it as the limit for wall chargers in
++	 * place of its own 1.5 A, and nothing lowers it yet when the phone gets
++	 * warm. The driver limits the battery current to 1.95 A by itself.
++	 */
++	battery: battery {
++		compatible = "simple-battery";
++
++		charge-full-design-microamp-hours = <3500000>;
++		voltage-min-design-microvolt = <3400000>;
++		voltage-max-design-microvolt = <4400000>;
++
++		/* Charge slower outside of alert, and not at all outside of range */
++		alert-celsius = <10 45>;
++		operating-range-celsius = <0 52>;
++	};
++};
 +
 +&adreno_gpu {
 +	status = "okay";
@@ -47,6 +70,23 @@ index 000000000..1739717ac
 +/* Signed by the phone's maker, so it is read from the phone's vendor partition */
 +&adreno_gpu_zap {
 +	firmware-name = "a512_zap.mdt";
++};
++
++&pm660_charger {
++	monitored-battery = <&battery>;
++
++	status = "okay";
++};
++
++&pm660_fg {
++	monitored-battery = <&battery>;
++	power-supplies = <&pm660_charger>;
++
++	status = "okay";
++};
++
++&pm660_rradc {
++	status = "okay";
 +};
 diff --git a/arch/arm64/boot/dts/qcom/sdm660-nokia-daredevil-hlt-full.dts b/arch/arm64/boot/dts/qcom/sdm660-nokia-daredevil-hlt-full.dts
 new file mode 100644

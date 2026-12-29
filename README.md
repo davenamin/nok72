@@ -18,7 +18,8 @@ there is unknown.
 | `kernel/0003-*.patch` | Driver for the FocalTech touch controller |
 | `kernel/0004-*.patch` | Driver for both display panels |
 | `kernel/0005-*.patch` | The device trees with native display |
-| `kernel/0006-*.patch` | The `-full` device trees, which add graphics acceleration |
+| `kernel/0006-*.patch` | The `-full` device trees, which add graphics acceleration and charging |
+| `kernel/0007-*.patch` | Makes the battery gauge driver set the temperature limits for charging |
 | `tools/get-touch-firmware.py` | Extracts the touch firmware from HMD's source again |
 | `pmaports/device-nokia-daredevil/` | Nura device package |
 | `pmaports/firmware-nokia-daredevil/` | Touch firmware package |
@@ -36,9 +37,11 @@ there is unknown.
 Screen, internal storage, microSD, buttons, USB networking to a computer, and
 touch on one of the two panel versions.
 
-Graphics acceleration is in the separate `-full` choices. Left off for now: modem, Wi-Fi, Bluetooth, audio,
-charging, cameras, sensors, NFC and fingerprint.
-**The phone will not manage charging from Linux at this stage.**
+Graphics acceleration, battery level and charging are in the separate `-full`
+choices. Left off for now: modem, Wi-Fi, Bluetooth, audio, cameras, sensors, NFC
+and fingerprint.
+
+**Without `-full`, Linux does not manage charging.** Charge in LineageOS then.
 
 ## Which kernel to choose
 
@@ -50,7 +53,7 @@ only the display setup differs.
 | `safe` | Keeps the picture the bootloader set up. Works with either panel. The screen will probably not come back after being turned off. | Tianma panel only |
 | `tianma` | Native, for the Tianma panel | yes |
 | `hlt` | Native, for the HLT panel | no |
-| `tianma-full`, `hlt-full` | Same as above, plus graphics acceleration | same |
+| `tianma-full`, `hlt-full` | Same as above, plus graphics acceleration, battery level and charging | same |
 
 **Start with `safe`.** The others rely on a mode of the display chip that
 Nokia does not use, so they may give a black screen. The
@@ -139,6 +142,51 @@ dmesg | grep -iE 'adreno|zap|gpu'
 `Unable to load a512_zap.mdt` means the file was not found. One such message
 early in the start-up is normal. More in the
 [hardware notes](docs/hardware.md#graphics).
+
+## Battery and charging
+
+The `-full` variants show the battery level and charge the phone, with Nokia's
+limits for voltage and temperature and slightly less current. This has only been
+tested against a simulated charger chip, so **stay with the phone for the first
+charge.** Any USB cable charges it, also the one to the computer.
+
+1. In LineageOS, charge to somewhere between 40 and 70 %. Let the phone cool.
+2. Start Nura without a charger, connect it to the computer and look at the
+   values:
+
+   ```sh
+   cd /sys/class/power_supply
+   grep . pm660-charger/online pm660-charger/status pm660-charger/health
+   grep . qcom-battery/capacity qcom-battery/voltage_now qcom-battery/temp*
+   ```
+
+   | Value | Should be |
+   |---|---|
+   | `capacity` | About what LineageOS showed |
+   | `voltage_now` | 3500000 to 4400000 (3.5 to 4.4 V) |
+   | `temp` | The room's temperature or a bit more, times ten: 250 is 25 °C |
+   | `temp_min`, `temp_max` | 0 and 520 |
+   | `temp_alert_min`, `temp_alert_max` | 100 and 450 |
+
+   **If one of them is wrong, unplug the phone** and charge in LineageOS.
+3. Leave it on the computer for half an hour. A normal port gives 0.5 A.
+   The phone should stay cool.
+4. Then try a normal wall charger, with this running to keep a record:
+
+   ```sh
+   cd /sys/class/power_supply
+   while sleep 30; do
+     echo $(date +%T) $(cat pm660-charger/status qcom-battery/capacity \
+       qcom-battery/voltage_now qcom-battery/current_now qcom-battery/temp)
+   done | tee ~/charge.log
+   ```
+
+   Feel the phone every few minutes. Unplug it if it gets hot rather than warm,
+   if `temp` passes 450 or if `voltage_now` passes 4420000. At the end `status`
+   should turn to `Full` and the current should drop to almost nothing.
+
+Until a full charge has gone well, do not leave the phone charging in Nura
+unattended. More in the [hardware notes](docs/hardware.md#battery-and-charging).
 
 ## Touch
 
