@@ -349,7 +349,7 @@ Both overlays apply to it with `fdtoverlay`, so `dtbo` should not need erasing.
 
 These are proprietary files. Nura takes them from the phone or from its own
 packages. Older copies of most are in [`stock/`](../stock/README.md) for reference,
-but not the modem, Bluetooth and DSP library files. The
+but not the Bluetooth and DSP library files. The
 September 2024 LineageOS build uses Nokia's own vendor partition from stock
 Android 10 build 2.340 (June 2020).
 
