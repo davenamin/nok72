@@ -221,9 +221,17 @@ both parts.
   whatever the chip or bootloader left there. Patch 0007 writes them. The chip
   is built to act on them by itself, without Linux. How much it reduces charging
   between the two limits is left as the chip has it, as in Nokia's driver.
-- **Wall chargers.** Nokia lowers the current in steps when the phone gets warm.
-  Nothing does that here yet, so the lower 1.5 A is kept on purpose. A full
-  charge will take longer than in Android.
+- **Wall chargers.** Nokia lowers the current in steps when the main board gets
+  warm. Nothing does that here yet, so the lower 1.5 A is kept on purpose. A full
+  charge will take longer than in Android. Nokia's steps, measured at the
+  `xo_therm` sensor:
+
+  | From | Current into the battery |
+  |---|---|
+  | 42 °C | 1.4 A |
+  | 45 °C | 1.1 A |
+  | 48 °C | 0.8 A |
+  | 50 °C | none |
 - **Battery level.** The gauge needs a description of the battery, which Android
   and possibly the bootloader load into it. It stays there as long as the battery
   has some charge. If the percentage is wrong after the battery was completely
@@ -276,9 +284,14 @@ Tested with the 25 calibration files of the Redmi Note 7 and of the Mi A2: the
 result holds the same names and data as the published `board-2.bin`. In an
 emulator with a made-up `modem` partition, Nura's firmware loader and the search
 code of the kernel driver, all 25 were found unchanged. With an empty partition
-the script says so and the start-up goes on. **Nokia's own files have not been
-seen yet**, because LineageOS does not include them. The script expects the usual
-names.
+the script says so and the start-up goes on.
+
+The same emulator test passed with the 25 calibration files from
+[Nokia's own software](stock.md). They have the expected names and differ from
+those of the sister phones, so it was right not to borrow a finished file. Which
+one of the 25 this phone uses is only known once its Wi-Fi firmware has started.
+Nokia's modem firmware fits the memory reserved for it, and names the Wi-Fi
+service in the way the kernel expects.
 
 **Modem storage.** The modem asks Linux to read and write its partitions
 (`modemst1`, `modemst2`, `fsg`, `fsc`). Nura's `rmtfs` runs with `-r`, which
@@ -334,7 +347,9 @@ Both overlays apply to it with `fdtoverlay`, so `dtbo` should not need erasing.
 | Bluetooth | the phone's own `bluetooth` partition, not in LineageOS |
 | DSP libraries | the phone's own `dsp` partition, not in LineageOS |
 
-These are proprietary files and are not stored in this repository. The
+These are proprietary files and are not stored in this repository.
+`tools/get-stock-files.sh` downloads an older version of most of them for
+reference ([more](stock.md)). The
 September 2024 LineageOS build uses Nokia's own vendor partition from stock
 Android 10 build 2.340 (June 2020).
 

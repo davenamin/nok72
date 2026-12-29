@@ -44,8 +44,8 @@ This is what their wiki pages say. Newer work outside Nura is noted below.
    the slot it started from. If the second slot is empty, those parts will fail
    there for no visible reason.
 5. Look at the names of the Wi-Fi calibration files, with "Rooted debugging" on
-   in LineageOS's developer options. `bdwlan.bin` and some `bdwlan.b..` files are
-   expected ([why](hardware.md#wi-fi-and-bluetooth)):
+   in LineageOS's developer options. 25 files, starting with
+   `bdwlan.102`, are expected ([why](hardware.md#wi-fi-and-bluetooth)):
 
    ```sh
    adb root
@@ -97,7 +97,7 @@ separately, so a fault in one does not hide behind another.
 | **Vibration, status LED, flashlight** | Drivers | Device tree entries, values known | very |
 | **Headphones, earpiece, microphones** | Driver for the same sound chip | Sound entry plus a routing file, both from the Redmi Note 7 | likely |
 | **Loudspeaker** | A simple amplifier switched on by gpio64, fed from the headphone output | The routing for it. Simpler than the Mi A2, whose amplifier needs its own driver. | likely |
-| **Video decoding** | Driver | Firmware location | fair |
+| **Video decoding** | Driver. Firmware is on the phone's `modem` partition, and Nura's firmware loader puts it where the driver looks. | Device tree entry | fair |
 
 **Charging is a safety matter.** The limits must be Nokia's, and the first charge
 must be watched as described in the [README](../README.md#battery-and-charging).
