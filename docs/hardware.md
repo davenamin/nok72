@@ -43,7 +43,7 @@ puts the Iris in bypass.
 
 The facts for that come from HMD's
 [kernel source for the Nokia 7.2](https://github.com/HMD-OSS-Archive/android_kernel_nokia_7.2)
-(Linux 4.4.153, Android 9 release 1.400) includes the full Iris 3 driver in
+(Linux 4.4.153, Android 9 release 1.400). It includes the full Iris 3 driver in
 `drivers/video/fbdev/msm/mdss_dsi_iris3*`. Its setup tables for both panels are
 word-for-word the same as those in the TWRP and LineageOS device tree.
 
@@ -52,6 +52,8 @@ processing (`iris_abyp_lightup()` in `mdss_dsi_iris3_lp.c`). It sends the
 `IRIS_IP_TX` option 4 commands, then writes 2 and 0 to Iris register
 `0xf0000068`, both over DSI. Writing 1 and 0 leaves the mode. The driver's other
 method, pulses on a dedicated GPIO, is out: this phone's tree has no such GPIO.
+Comments in Nokia's table confirm the meaning of both register writes ("enter"
+and "exit"); see the [register map](iris.md#bypass).
 Nokia ships with the bypass start-up turned off, so it is untested here. It can
 be tried from LineageOS; see [the test below](#testing-the-bypass-from-lineageos).
 
@@ -76,7 +78,8 @@ driver and the PM660L backlight. Not yet run on a phone. What has been checked:
 What only the phone can show:
 
 - Whether the bypass works at all. If it does not, the picture has to go through
-  the Iris the way Nokia does it, which needs its large setup tables.
+  the Iris the way Nokia does it. The [register map](iris.md) covers what that
+  needs.
 - Whether the bypassed link carries about 1 Gbit/s per lane cleanly.
 - Whether the panel's bias supply (LCDB in PM660L) stays on. Mainline has no
   driver for it, so it is left as the bootloader set it.

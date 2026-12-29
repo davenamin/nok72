@@ -27,6 +27,7 @@ there is unknown.
 | `tools/make-debug-image.py` | Makes a boot image that stops at a shell |
 | `docs/backup.md` | How to back up the phone |
 | `docs/hardware.md` | What the phone contains, and where each fact came from |
+| `docs/iris.md` | Register map of the display chip between processor and panel |
 
 ## What the first draft covers
 
