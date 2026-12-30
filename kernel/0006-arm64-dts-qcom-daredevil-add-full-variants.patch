@@ -1,14 +1,14 @@
 From: nok72 developers <nok72@example.invalid>
 Subject: [PATCH] arm64: dts: qcom: sdm660-nokia-daredevil: Add variants with more features
 
-Add the GPU, charging, sound, vibration, lights, Wi-Fi and Bluetooth. Keep
+Add the GPU, charging, sound, vibration, lights, cameras, Wi-Fi and Bluetooth. Keep
 the variants that only have the display, to test it on its own.
 ---
  arch/arm64/boot/dts/qcom/Makefile                  |   4 +
- .../boot/dts/qcom/sdm660-nokia-daredevil-full.dtsi | 366 +++++++++++++++++++++
+ .../boot/dts/qcom/sdm660-nokia-daredevil-full.dtsi | 725 +++++++++++++++++++++
  .../dts/qcom/sdm660-nokia-daredevil-hlt-full.dts   |   7 +
  .../qcom/sdm660-nokia-daredevil-tianma-full.dts    |   7 +
- 4 files changed, 384 insertions(+)
+ 4 files changed, 743 insertions(+)
 
 diff --git a/arch/arm64/boot/dts/qcom/Makefile b/arch/arm64/boot/dts/qcom/Makefile
 index 2f5bf712b..77e0ca51d 100644
@@ -31,10 +31,10 @@ index 2f5bf712b..77e0ca51d 100644
  dtb-$(CONFIG_ARCH_QCOM)	+= sdm660-xiaomi-clover-plus.dtb
 diff --git a/arch/arm64/boot/dts/qcom/sdm660-nokia-daredevil-full.dtsi b/arch/arm64/boot/dts/qcom/sdm660-nokia-daredevil-full.dtsi
 new file mode 100644
-index 000000000..bd2a25736
+index 000000000..2919570ea
 --- /dev/null
 +++ b/arch/arm64/boot/dts/qcom/sdm660-nokia-daredevil-full.dtsi
-@@ -0,0 +1,366 @@
+@@ -0,0 +1,725 @@
 +// SPDX-License-Identifier: BSD-3-Clause
 +/*
 + * Everything beyond a working screen on the Nokia 7.2. Kept apart so that the
@@ -83,6 +83,104 @@ index 000000000..bd2a25736
 +		pinctrl-0 = <&speaker_amp_default>;
 +		pinctrl-names = "default";
 +	};
++
++	/* The main and the front camera */
++	cam_avdd: cam-avdd-regulator {
++		compatible = "regulator-fixed";
++		regulator-name = "cam_avdd";
++		regulator-min-microvolt = <2800000>;
++		regulator-max-microvolt = <2800000>;
++		gpio = <&tlmm 51 GPIO_ACTIVE_HIGH>;
++		enable-active-high;
++		vin-supply = <&vreg_bob>;
++
++		pinctrl-0 = <&cam_avdd_en>;
++		pinctrl-names = "default";
++	};
++
++	cam_front_dvdd: cam-front-dvdd-regulator {
++		compatible = "regulator-fixed";
++		regulator-name = "cam_front_dvdd";
++		regulator-min-microvolt = <1200000>;
++		regulator-max-microvolt = <1200000>;
++		gpio = <&tlmm 42 GPIO_ACTIVE_HIGH>;
++		enable-active-high;
++		vin-supply = <&vreg_s5a_1p35>;
++
++		pinctrl-0 = <&cam_front_dvdd_en>;
++		pinctrl-names = "default";
++	};
++
++	cam_main_dvdd: cam-main-dvdd-regulator {
++		compatible = "regulator-fixed";
++		regulator-name = "cam_main_dvdd";
++		regulator-min-microvolt = <1050000>;
++		regulator-max-microvolt = <1050000>;
++		gpio = <&tlmm 45 GPIO_ACTIVE_HIGH>;
++		enable-active-high;
++		vin-supply = <&vreg_s4a_2p04>;
++
++		pinctrl-0 = <&cam_main_dvdd_en>;
++		pinctrl-names = "default";
++	};
++
++	cam_main_vaf: cam-main-vaf-regulator {
++		compatible = "regulator-fixed";
++		regulator-name = "cam_main_vaf";
++		regulator-min-microvolt = <2800000>;
++		regulator-max-microvolt = <2800000>;
++		gpio = <&tlmm 50 GPIO_ACTIVE_HIGH>;
++		enable-active-high;
++		vin-supply = <&vreg_bob>;
++
++		pinctrl-0 = <&cam_main_vaf_en>;
++		pinctrl-names = "default";
++	};
++
++	/* The wide and the depth camera */
++	cam_wide_avdd: cam-wide-avdd-regulator {
++		compatible = "regulator-fixed";
++		regulator-name = "cam_wide_avdd";
++		regulator-min-microvolt = <2800000>;
++		regulator-max-microvolt = <2800000>;
++		gpio = <&tlmm 44 GPIO_ACTIVE_HIGH>;
++		enable-active-high;
++		vin-supply = <&vreg_bob>;
++
++		pinctrl-0 = <&cam_wide_avdd_en>;
++		pinctrl-names = "default";
++	};
++
++	cam_wide_dvdd: cam-wide-dvdd-regulator {
++		compatible = "regulator-fixed";
++		regulator-name = "cam_wide_dvdd";
++		regulator-min-microvolt = <1200000>;
++		regulator-max-microvolt = <1200000>;
++		gpio = <&tlmm 43 GPIO_ACTIVE_HIGH>;
++		enable-active-high;
++		vin-supply = <&vreg_s4a_2p04>;
++
++		pinctrl-0 = <&cam_wide_dvdd_en>;
++		pinctrl-names = "default";
++	};
++
++	/*
++	 * Not a real regulator: this GPIO connects the data lines to the wide
++	 * camera while it is on, and to the front one otherwise. The I/O supply
++	 * of both cannot be switched.
++	 */
++	cam_wide_vio: cam-wide-vio-regulator {
++		compatible = "regulator-fixed";
++		regulator-name = "cam_wide_vio";
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		gpio = <&tlmm 31 GPIO_ACTIVE_HIGH>;
++		enable-active-high;
++		vin-supply = <&vreg_l11a_1p8>;
++
++		pinctrl-0 = <&cam_wide_vio_en>;
++		pinctrl-names = "default";
++	};
 +};
 +
 +&adreno_gpu {
@@ -110,6 +208,154 @@ index 000000000..bd2a25736
 +		vddrf-supply = <&vreg_l6a_1p3>;
 +		vddch0-supply = <&vreg_l19a_3p3>;
 +		max-speed = <3200000>;
++	};
++};
++
++/*
++ * The phone has a fourth camera on port 1, an HI556 that only measures depth,
++ * which nothing would use.
++ */
++&camss {
++	vdda-supply = <&vreg_l1a_1p2>;
++	vdd_sec-supply = <&vreg_l1b_0p925>;
++
++	status = "okay";
++
++	ports {
++		port@0 {
++			reg = <0>;
++
++			camss_main_ep: endpoint {
++				data-lanes = <0 1 2 3>;
++				remote-endpoint = <&cam_main_ep>;
++			};
++		};
++
++		port@2 {
++			reg = <2>;
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			camss_front_ep: endpoint@0 {
++				reg = <0>;
++				data-lanes = <0 1 2 3>;
++				remote-endpoint = <&cam_front_ep>;
++			};
++
++			camss_wide_ep: endpoint@1 {
++				reg = <1>;
++				data-lanes = <0 1 2 3>;
++				remote-endpoint = <&cam_wide_ep>;
++			};
++		};
++	};
++};
++
++&cci {
++	status = "okay";
++};
++
++&cci_i2c0 {
++	cam_main_lens: camera-lens@c {
++		compatible = "giantec,gt9767";
++		reg = <0x0c>;
++		vdd-supply = <&cam_main_vaf>;
++	};
++
++	camera@10 {
++		compatible = "samsung,s5kgm1sp";
++		reg = <0x10>;
++
++		clocks = <&mmcc CAMSS_MCLK0_CLK>;
++		assigned-clocks = <&mmcc MCLK0_CLK_SRC>;
++		assigned-clock-rates = <24000000>;
++
++		reset-gpios = <&tlmm 47 GPIO_ACTIVE_LOW>;
++
++		afvdd-supply = <&cam_main_vaf>;
++		vdda-supply = <&cam_avdd>;
++		vddd-supply = <&cam_main_dvdd>;
++		vddio-supply = <&vreg_l11a_1p8>;
++
++		pinctrl-0 = <&cam_main_default>;
++		pinctrl-names = "default";
++
++		lens-focus = <&cam_main_lens>;
++		orientation = <1>;
++		/* The vendor flips the image of this one, unlike the driver */
++		rotation = <90>;
++
++		port {
++			cam_main_ep: endpoint {
++				data-lanes = <1 2 3 4>;
++				link-frequencies = /bits/ 64 <576000000>;
++				remote-endpoint = <&camss_main_ep>;
++			};
++		};
++	};
++};
++
++&cci_i2c1 {
++	/*
++	 * Some phones have a GalaxyCore GC8034 at address 0x37 instead, which
++	 * has no driver yet.
++	 */
++	camera@22 {
++		compatible = "hynix,hi846";
++		reg = <0x22>;
++
++		clocks = <&mmcc CAMSS_MCLK3_CLK>;
++		assigned-clocks = <&mmcc MCLK3_CLK_SRC>;
++		assigned-clock-rates = <24000000>;
++
++		reset-gpios = <&tlmm 52 GPIO_ACTIVE_LOW>;
++
++		vdda-supply = <&cam_wide_avdd>;
++		vddd-supply = <&cam_wide_dvdd>;
++		vddio-supply = <&cam_wide_vio>;
++
++		pinctrl-0 = <&cam_wide_default>;
++		pinctrl-names = "default";
++
++		orientation = <1>;
++		rotation = <270>;
++
++		port {
++			cam_wide_ep: endpoint {
++				data-lanes = <1 2 3 4>;
++				link-frequencies = /bits/ 64 <180000000 360000000>;
++				remote-endpoint = <&camss_wide_ep>;
++			};
++		};
++	};
++
++	camera@2d {
++		compatible = "samsung,s5k3t1sp";
++		reg = <0x2d>;
++
++		clocks = <&mmcc CAMSS_MCLK1_CLK>;
++		assigned-clocks = <&mmcc MCLK1_CLK_SRC>;
++		assigned-clock-rates = <24000000>;
++
++		reset-gpios = <&tlmm 46 GPIO_ACTIVE_LOW>;
++
++		vdda-supply = <&cam_avdd>;
++		vddd-supply = <&cam_front_dvdd>;
++		vddio-supply = <&vreg_l11a_1p8>;
++
++		pinctrl-0 = <&cam_front_default>;
++		pinctrl-names = "default";
++
++		orientation = <0>;
++		rotation = <90>;
++
++		port {
++			cam_front_ep: endpoint {
++				data-lanes = <1 2 3 4>;
++				link-frequencies = /bits/ 64 <300000000>;
++				remote-endpoint = <&camss_front_ep>;
++			};
++		};
 +	};
 +};
 +
@@ -366,6 +612,119 @@ index 000000000..bd2a25736
 +};
 +
 +&tlmm {
++	/* The depth camera shares supplies with the wide one, so keep it in reset */
++	cam-depth-hog {
++		gpio-hog;
++		gpios = <40 GPIO_ACTIVE_HIGH>;
++		output-low;
++		line-name = "cam-depth-reset";
++	};
++
++	/* The vendor always has this second input of the camera switch low */
++	cam-switch-hog {
++		gpio-hog;
++		gpios = <49 GPIO_ACTIVE_HIGH>;
++		output-low;
++		line-name = "cam-switch";
++	};
++
++	cam_avdd_en: cam-avdd-en-state {
++		pins = "gpio51";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-disable;
++	};
++
++	cam_front_dvdd_en: cam-front-dvdd-en-state {
++		pins = "gpio42";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-disable;
++	};
++
++	cam_main_dvdd_en: cam-main-dvdd-en-state {
++		pins = "gpio45";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-disable;
++	};
++
++	cam_main_vaf_en: cam-main-vaf-en-state {
++		pins = "gpio50";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-disable;
++	};
++
++	cam_wide_avdd_en: cam-wide-avdd-en-state {
++		pins = "gpio44";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-disable;
++	};
++
++	cam_wide_dvdd_en: cam-wide-dvdd-en-state {
++		pins = "gpio43";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-disable;
++	};
++
++	cam_wide_vio_en: cam-wide-vio-en-state {
++		pins = "gpio31";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-disable;
++	};
++
++	cam_front_default: cam-front-default-state {
++		mclk-pins {
++			pins = "gpio33";
++			function = "cam_mclk";
++			drive-strength = <2>;
++			bias-disable;
++		};
++
++		reset-pins {
++			pins = "gpio46";
++			function = "gpio";
++			drive-strength = <2>;
++			bias-disable;
++		};
++	};
++
++	cam_main_default: cam-main-default-state {
++		mclk-pins {
++			pins = "gpio32";
++			function = "cam_mclk";
++			drive-strength = <2>;
++			bias-disable;
++		};
++
++		reset-pins {
++			pins = "gpio47";
++			function = "gpio";
++			drive-strength = <2>;
++			bias-disable;
++		};
++	};
++
++	cam_wide_default: cam-wide-default-state {
++		mclk-pins {
++			pins = "gpio35";
++			function = "cam_mclk";
++			drive-strength = <2>;
++			bias-disable;
++		};
++
++		reset-pins {
++			pins = "gpio52";
++			function = "gpio";
++			drive-strength = <2>;
++			bias-disable;
++		};
++	};
++
 +	/*
 +	 * Low for headsets with the ground contact before the microphone one,
 +	 * as most have it. The driver cannot switch it over for the others.

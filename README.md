@@ -18,12 +18,17 @@ there is unknown.
 | `kernel/0003-*.patch` | Driver for the FocalTech touch controller |
 | `kernel/0004-*.patch` | Driver for both display panels |
 | `kernel/0005-*.patch` | The device trees with native display |
-| `kernel/0006-*.patch` | The `-full` device trees, which add graphics acceleration, charging, sound, vibration, lights, Wi-Fi and Bluetooth |
+| `kernel/0006-*.patch` | The `-full` device trees, which add graphics acceleration, charging, sound, vibration, lights, cameras, Wi-Fi and Bluetooth |
 | `kernel/0007-*.patch` | Makes the battery gauge driver set the temperature limits for charging |
 | `kernel/0008-*.patch` | Lets the speaker amplifier driver handle both amplifiers that Nokia used |
 | `kernel/0009-*.patch` | Makes the vibration driver work with this phone's power chip, within Nokia's limits |
 | `kernel/0010-*.patch` | Hands the phone's complete sensor settings to the sensor processor |
 | `kernel/0011-*.patch` | Adds the light sensor, and lets Nura read light and proximity |
+| `kernel/0012-*` to `0018-*.patch` | Fixes to the shared camera code, from the work on the Mi A2 cameras |
+| `kernel/0019-*.patch` | Lets each camera work even if another one is missing, and lets two share a connection |
+| `kernel/0020-*.patch` | Repairs the driver for the wide camera and adds its full resolution |
+| `kernel/0021-*.patch` | Driver for the main and front cameras |
+| `kernel/0022-*.patch` | Support for the motor that focuses the main camera |
 | `tools/get-touch-firmware.py` | Extracts the touch firmware from HMD's source again |
 | `pmaports/device-nokia-daredevil/` | Nura device package |
 | `pmaports/firmware-nokia-daredevil/` | Touch firmware package |
@@ -44,9 +49,9 @@ there is unknown.
 Screen, internal storage, microSD, buttons, USB networking to a computer, and
 touch on one of the two panel versions.
 
-Graphics acceleration, battery level, charging, sound, sensors, Wi-Fi and
-Bluetooth are in the separate `-full` choices. Left off for now: calls and mobile
-data, cameras, NFC and fingerprint.
+Graphics acceleration, battery level, charging, sound, sensors, cameras, Wi-Fi
+and Bluetooth are in the separate `-full` choices. Left off for now: calls and
+mobile data, NFC and fingerprint.
 
 **Without `-full`, Linux does not manage charging.** Charge in LineageOS then.
 
@@ -60,7 +65,7 @@ only the display setup differs.
 | `safe` | Keeps the picture the bootloader set up. Works with either panel. The screen will probably not come back after being turned off. | Tianma panel only |
 | `tianma` | Native, for the Tianma panel | yes |
 | `hlt` | Native, for the HLT panel | no |
-| `tianma-full`, `hlt-full` | Same as above, plus graphics acceleration, battery level, charging, sound, vibration, lights, Wi-Fi and Bluetooth | same |
+| `tianma-full`, `hlt-full` | Same as above, plus graphics acceleration, battery level, charging, sound, vibration, lights, cameras, Wi-Fi and Bluetooth | same |
 
 **Start with `safe`.** The others rely on a mode of the display chip that
 Nokia does not use, so they may give a black screen. The
@@ -289,6 +294,21 @@ sudo dmesg | grep -iE 'sns|smgr'
 The compass and gyroscope only show up in the second command. Nura's program does
 not turn the raw compass values into a direction. More in the
 [hardware notes](docs/hardware.md#sensors).
+
+## Cameras
+
+The main, front and wide cameras are in the `-full` variants. They have not taken
+a picture yet. To see which ones the phone finds:
+
+```sh
+sudo apk add libcamera-tools
+cam -l                                   # should list two back cameras and a front one
+sudo dmesg | grep -iE 'hi846|s5k|gt9767|camss'
+```
+
+If one of the back cameras is missing, the phone probably has the other wide camera
+that Nokia used, which has no driver. The rest should still work. Details, and what
+to expect of the pictures, are in the [hardware notes](docs/hardware.md#cameras).
 
 ## Wi-Fi and Bluetooth
 

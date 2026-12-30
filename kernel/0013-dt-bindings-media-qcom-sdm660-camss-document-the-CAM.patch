@@ -1,0 +1,47 @@
+From e8c6bb56fb96632ca2bfa52102073b76097a4fe6 Mon Sep 17 00:00:00 2001
+From: Kulesha Evgeniy <voovdop@gmail.com>
+Date: Wed, 18 Nov 2026 22:39:12 +0200
+Subject: [PATCH] dt-bindings: media: qcom,sdm660-camss: document the CAMSS top
+ GDSC
+
+The CAMSS block on SDM660 has a top-level GDSC, the parent of the two
+VFE GDSCs, in addition to the VFE power domains. The driver treats a
+power domain beyond the VFE ones as the domain of the whole CAMSS block
+and attaches it.
+
+Allow two or three power domains, document the optional top-level
+domain as the last one and add it to the example.
+
+Signed-off-by: Kulesha Evgeniy <voovdop@gmail.com>
+Co-developed-by: Gianluca Boiano <morf3089@gmail.com>
+Signed-off-by: Gianluca Boiano <morf3089@gmail.com>
+---
+ .../devicetree/bindings/media/qcom,sdm660-camss.yaml         | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/Documentation/devicetree/bindings/media/qcom,sdm660-camss.yaml b/Documentation/devicetree/bindings/media/qcom,sdm660-camss.yaml
+index 2aa3b5fb4..6f65e43eb 100644
+--- a/Documentation/devicetree/bindings/media/qcom,sdm660-camss.yaml
++++ b/Documentation/devicetree/bindings/media/qcom,sdm660-camss.yaml
+@@ -94,9 +94,11 @@ properties:
+     maxItems: 4
+ 
+   power-domains:
++    minItems: 2
+     items:
+       - description: VFE0 GDSC - Video Front End, Global Distributed Switch Controller.
+       - description: VFE1 GDSC - Video Front End, Global Distributed Switch Controller.
++      - description: CAMSS top GDSC - parent of the VFE GDSCs, powers the whole CAMSS block.
+ 
+   ports:
+     $ref: /schemas/graph.yaml#/properties/ports
+@@ -367,7 +369,8 @@ examples:
+         <&mmss_smmu 0xc03>;
+ 
+       power-domains = <&mmcc CAMSS_VFE0_GDSC>,
+-        <&mmcc CAMSS_VFE1_GDSC>;
++        <&mmcc CAMSS_VFE1_GDSC>,
++        <&mmcc CAMSS_TOP_GDSC>;
+ 
+       reg = <0x0ca00020 0x10>,
+         <0x0ca30000 0x100>,

@@ -27,7 +27,7 @@ The image holds two trees, SDM660 and SDM636. The SDM660 one applies here.
 | NFC | `sec-nfc` on I2C `c1b6000`, address 0x27 | `s3fwrn5` likely |
 | SAR sensor | `abov_sar` on I2C `c1b7000`, address 0x20 | not checked |
 | Fingerprint | Sunwave, Silead or CDFinger; IRQ gpio72, reset gpio20 | no |
-| Cameras | S5KGM1SP rear, S5K3T1SP front, HI846 or GC8034 wide, HI556 | HI846 only; HI556 has a driver without device tree support |
+| Cameras | S5KGM1SP main, S5K3T1SP front, HI846 or GC8034 wide, HI556 depth | yes, [in the `-full` variants](#cameras), except GC8034 and HI556 |
 | Sound | PM660L sound chip, speaker amplifier on gpio64 | yes, [in the `-full` variants](#sound) |
 | Wi-Fi, Bluetooth | WCN3990 | yes, [in the `-full` variants](#wi-fi-and-bluetooth) |
 | microSD | card detect gpio54 | yes |
@@ -376,6 +376,58 @@ processor restarts.
 Not known without the phone: which chips it has, whether its axes match the screen
 (if the picture turns the wrong way, that is a small setting), and whether the
 firmware wants to write settings back, which the kernel does not support.
+
+## Cameras
+
+| Camera | Chip | Picture sizes | Wiring |
+|---|---|---|---|
+| Main | Samsung S5KGM1SP, 48 MP | 4000x3000 at 30 per second, 2000x1500 at up to 60 | CSIPHY 0, I2C bus 0 address 0x10, clock 0, reset gpio47 |
+| Main, focus motor | Giantec GT9767 | | same bus, address 0x0c |
+| Front | Samsung S5K3T1SP, 20 MP | 2592x1940 at 30 | CSIPHY 2, bus 1 address 0x2d, clock 1, reset gpio46 |
+| Wide | Hynix HI846, 8 MP | 3264x2448 and 1632x1224 at 30 | CSIPHY 2, bus 1 address 0x22, clock 3, reset gpio52 |
+| Wide, on some phones | GalaxyCore GC8034 | no driver | same, address 0x37 |
+| Depth | Hynix HI556 | left off | CSIPHY 1, bus 1 address 0x20, clock 2, reset gpio40 |
+
+All use four data lanes and a 24 MHz clock. The two Samsung chips have groups of
+four pixels under one color, so they give a quarter of the advertised pixels. That is
+also what Nokia's software reads from them.
+
+The front and wide cameras share one connection. A switch on gpio31 selects the wide
+one while it has power. The depth camera only helps to blur backgrounds, which
+Nura's camera software does not do.
+
+**Where the numbers come from.** Nokia's camera libraries in `stock/vendor/lib` hold
+the list of register writes for each chip and picture size, the order of switching
+power on, and the timing. The new driver (patch 0021) contains these lists
+unchanged. They are the same for both makers of the modules.
+
+**Changes to existing code:**
+
+- One missing camera used to block all of them. That matters here, as phones can have
+  a wide camera without a driver (patch 0019).
+- The wide camera's driver could never start a picture, because it took a "device is
+  on" result for an error. Its setup for four data lanes was also wrong (patch 0020).
+
+**Tested** in an emulator with stand-ins for the camera chips that record what they
+are told. In all five picture sizes, the writes were identical to Nokia's lists, and
+power, reset and clock came in Nokia's order. Switching between front and wide works,
+and with the wide camera removed the others stay available. Nura's own camera
+software (libcamera 0.8) finds all three and offers color pictures.
+
+**Not tested:** the path from the camera to memory. It is part of the processor and
+cannot be emulated. It is the code that the Mi A2 cameras were developed with.
+
+**What needs the phone:**
+
+- **Whether pictures arrive at all.**
+- **Which way is up.** The values follow from Nokia's settings. If a picture is
+  upside down, `rotation` in the device tree must change by 180.
+- **Colors and brightness.** Nokia's color correction was not found in its tuning
+  files, whose format is not public. Expect dull colors until someone photographs a color chart and adds
+  a settings file for libcamera. Pictures will also be noisier than Android's.
+- **Focus.** The motor can be moved by hand (`focus_absolute`, 0 to 1023), but Nura
+  has no autofocus for this kind of phone. The right value for distant objects is
+  stored in each camera and has to be tried out.
 
 ## Wi-Fi and Bluetooth
 

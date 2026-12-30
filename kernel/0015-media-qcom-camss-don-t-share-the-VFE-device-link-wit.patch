@@ -1,0 +1,84 @@
+From d21378c7992e1548b63073bcc8b6ed8bdcbb9e09 Mon Sep 17 00:00:00 2001
+From: Gianluca Boiano <morf3089@gmail.com>
+Date: Sat, 21 Nov 2026 18:28:41 +0100
+Subject: [PATCH] media: qcom: camss: don't share the VFE device link with
+ ISPIF reset
+
+ispif_reset() powers both VFE domains through camss_pm_domain_on() and
+camss_pm_domain_off(), which call the VFE pm_domain_on/pm_domain_off
+hw_ops and therefore share vfe->genpd_link with the VFE itself. While a
+VFE is powered, device_link_add() returns its existing link, and the
+ISPIF's vfe_pm_domain_off() drops a reference and clears genpd_link
+although the VFE still holds one. The next vfe_put() then calls
+device_link_del(NULL) and oopses on stream stop:
+
+  Unable to handle kernel NULL pointer dereference at 0000000000000344
+  pc : device_link_put_kref+0x18/0xb8
+  vfe_pm_domain_off+0x38/0x54
+  vfe_put+0xd8/0x104
+
+Hold a runtime PM reference on the VFE genpd device instead, so that the
+ISPIF reset leaves vfe->genpd_link alone.
+
+Only a platform with both an ISPIF and VFE power domains is affected,
+which is SDM660 once the ISPIF is allocated there.
+
+Fixes: eb73facec2c2 ("media: qcom: camss: Use common VFE pm_domain_on/pm_domain_off where applicable")
+Signed-off-by: Gianluca Boiano <morf3089@gmail.com>
+---
+ drivers/media/platform/qcom/camss/camss.c | 32 ++++++++++++++++-------
+ 1 file changed, 22 insertions(+), 10 deletions(-)
+
+diff --git a/drivers/media/platform/qcom/camss/camss.c b/drivers/media/platform/qcom/camss/camss.c
+index 68491b16d..be2c83391 100644
+--- a/drivers/media/platform/qcom/camss/camss.c
++++ b/drivers/media/platform/qcom/camss/camss.c
+@@ -4673,26 +4673,38 @@ int camss_get_pixel_clock(struct media_entity *entity, u64 *pixel_clock)
+ 	return 0;
+ }
+ 
++/*
++ * Power a VFE domain on behalf of another block (ISPIF reset). This must not
++ * go through vfe->genpd_link: device_link_add() returns the VFE's own link
++ * while the VFE is powered, and deleting it here would leave vfe_put() with a
++ * NULL link. Take a runtime PM reference on the genpd device instead.
++ */
+ int camss_pm_domain_on(struct camss *camss, int id)
+ {
+-	int ret = 0;
++	struct vfe_device *vfe;
++	int ret;
+ 
+-	if (id < camss->res->vfe_num) {
+-		struct vfe_device *vfe = &camss->vfe[id];
++	if (id >= camss->res->vfe_num)
++		return 0;
+ 
+-		ret = vfe->res->hw_ops->pm_domain_on(vfe);
+-	}
++	vfe = &camss->vfe[id];
++	if (!vfe->genpd)
++		return 0;
+ 
+-	return ret;
++	ret = pm_runtime_resume_and_get(vfe->genpd);
++	return ret < 0 ? ret : 0;
+ }
+ 
+ void camss_pm_domain_off(struct camss *camss, int id)
+ {
+-	if (id < camss->res->vfe_num) {
+-		struct vfe_device *vfe = &camss->vfe[id];
++	struct vfe_device *vfe;
+ 
+-		vfe->res->hw_ops->pm_domain_off(vfe);
+-	}
++	if (id >= camss->res->vfe_num)
++		return;
++
++	vfe = &camss->vfe[id];
++	if (vfe->genpd)
++		pm_runtime_put_sync(vfe->genpd);
+ }
+ 
+ static int vfe_parent_dev_ops_get(struct camss *camss, int id)

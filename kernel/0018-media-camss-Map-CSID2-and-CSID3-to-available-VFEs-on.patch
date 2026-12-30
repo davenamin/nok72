@@ -1,0 +1,61 @@
+From 7bc1c5ef08e3a7ff075cb9c25414794633b30a7d Mon Sep 17 00:00:00 2001
+From: Kulesha Evgeniy <voovdop@gmail.com>
+Date: Wed, 18 Nov 2026 22:30:44 +0200
+Subject: [PATCH] media: camss: Map CSID2 and CSID3 to available VFEs on SDM660
+
+SDM660 has four CSIDs but only two VFEs. The CSID parent device ops use
+the CSID index to look up the VFE, so powering up CSID2 or CSID3 fails
+with -EINVAL because there is no VFE2 or VFE3.
+
+Map CSID2/CSID3 to VFE0/VFE1, which matches the hardware wiring.
+
+Signed-off-by: Kulesha Evgeniy <voovdop@gmail.com>
+Signed-off-by: Gianluca Boiano <morf3089@gmail.com>
+---
+ drivers/media/platform/qcom/camss/camss.c | 15 +++++++++++++++
+ 1 file changed, 15 insertions(+)
+
+diff --git a/drivers/media/platform/qcom/camss/camss.c b/drivers/media/platform/qcom/camss/camss.c
+index 9c9110a84..3519ab6f7 100644
+--- a/drivers/media/platform/qcom/camss/camss.c
++++ b/drivers/media/platform/qcom/camss/camss.c
+@@ -4707,10 +4707,23 @@ void camss_pm_domain_off(struct camss *camss, int id)
+ 		pm_runtime_put_sync(vfe->genpd);
+ }
+ 
++/*
++ * SDM660 has four CSIDs but only two VFEs. CSID2 and CSID3 are statically
++ * wired to VFE0 and VFE1 in the hardware, so map them to an existing VFE.
++ */
++static int vfe_parent_id(struct camss *camss, int id)
++{
++	if (camss->res->version == CAMSS_660 && id >= camss->res->vfe_num)
++		return id % camss->res->vfe_num;
++
++	return id;
++}
++
+ static int vfe_parent_dev_ops_get(struct camss *camss, int id)
+ {
+ 	int ret = -EINVAL;
+ 
++	id = vfe_parent_id(camss, id);
+ 	if (id < camss->res->vfe_num) {
+ 		struct vfe_device *vfe = &camss->vfe[id];
+ 
+@@ -4722,6 +4735,7 @@ static int vfe_parent_dev_ops_get(struct camss *camss, int id)
+ 
+ static int vfe_parent_dev_ops_put(struct camss *camss, int id)
+ {
++	id = vfe_parent_id(camss, id);
+ 	if (id < camss->res->vfe_num) {
+ 		struct vfe_device *vfe = &camss->vfe[id];
+ 
+@@ -4734,6 +4748,7 @@ static int vfe_parent_dev_ops_put(struct camss *camss, int id)
+ static void __iomem
+ *vfe_parent_dev_ops_get_base_address(struct camss *camss, int id)
+ {
++	id = vfe_parent_id(camss, id);
+ 	if (id < camss->res->vfe_num) {
+ 		struct vfe_device *vfe = &camss->vfe[id];
+ 

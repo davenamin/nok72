@@ -1,0 +1,31 @@
+From 6cbf8234beca5d1bacc7008fe0e612b1a69c8e4f Mon Sep 17 00:00:00 2001
+From: Gianluca Boiano <morf3089@gmail.com>
+Date: Sat, 21 Nov 2026 18:28:19 +0100
+Subject: [PATCH] arm64: dts: qcom: sdm630: add CAMSS TOP GDSC to camss
+
+CSIPHY enables camss_top_ahb before any VFE GDSC is on, and the branch
+gets stuck off. Pass CAMSS_TOP_GDSC as the third power domain so that
+camss attaches it as the block-wide domain, which keeps the CSIPHY and
+CSID registers powered.
+
+Co-developed-by: Kulesha Evgeniy <voovdop@gmail.com>
+Signed-off-by: Kulesha Evgeniy <voovdop@gmail.com>
+Signed-off-by: Gianluca Boiano <morf3089@gmail.com>
+---
+ arch/arm64/boot/dts/qcom/sdm630.dtsi | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sdm630.dtsi b/arch/arm64/boot/dts/qcom/sdm630.dtsi
+index fd2760b6b..c1ef7a11f 100644
+--- a/arch/arm64/boot/dts/qcom/sdm630.dtsi
++++ b/arch/arm64/boot/dts/qcom/sdm630.dtsi
+@@ -2110,7 +2110,8 @@ camss: camss@ca00020 {
+ 				 <&mmss_smmu 0xc02>,
+ 				 <&mmss_smmu 0xc03>;
+ 			power-domains = <&mmcc CAMSS_VFE0_GDSC>,
+-					<&mmcc CAMSS_VFE1_GDSC>;
++					<&mmcc CAMSS_VFE1_GDSC>,
++					<&mmcc CAMSS_TOP_GDSC>;
+ 			status = "disabled";
+ 
+ 			ports {

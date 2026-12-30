@@ -1,0 +1,85 @@
+From: nok72 developers <nok72@example.invalid>
+Subject: [PATCH] media: i2c: dw9719: Add Giantec GT9767
+
+It has the same registers as the DW9761, and moves the lens of the main camera of
+the Nokia 7.2. The settings are the vendor's. Nothing is known about an ID
+register.
+---
+ .../devicetree/bindings/media/i2c/dongwoon,dw9719.yaml   |  1 +
+ drivers/media/i2c/dw9719.c                               | 16 ++++++++++++++++
+ 2 files changed, 17 insertions(+)
+
+diff --git a/Documentation/devicetree/bindings/media/i2c/dongwoon,dw9719.yaml b/Documentation/devicetree/bindings/media/i2c/dongwoon,dw9719.yaml
+index 8e8d62436..a2be80504 100644
+--- a/Documentation/devicetree/bindings/media/i2c/dongwoon,dw9719.yaml
++++ b/Documentation/devicetree/bindings/media/i2c/dongwoon,dw9719.yaml
+@@ -22,6 +22,7 @@ properties:
+       - dongwoon,dw9719
+       - dongwoon,dw9761
+       - dongwoon,dw9800k
++      - giantec,gt9767
+ 
+   reg:
+     maxItems: 1
+diff --git a/drivers/media/i2c/dw9719.c b/drivers/media/i2c/dw9719.c
+index 3b7ba88fd..a55e0343e 100644
+--- a/drivers/media/i2c/dw9719.c
++++ b/drivers/media/i2c/dw9719.c
+@@ -72,6 +72,11 @@
+ #define DW9800K_MODE_SAC_SHIFT		6
+ #define DW9800K_DEFAULT_VCM_FREQ		0x10
+ 
++/* Not from a datasheet, but what the vendor of the Nokia 7.2 sets */
++#define GT9767_MODE			0x09
++#define GT9767_VCM_FREQ			0x01
++#define GT9767_VCM_PRELOAD		0x44
++
+ #define to_dw9719_device(x) container_of(x, struct dw9719_device, sd)
+ 
+ enum dw9719_model {
+@@ -79,6 +84,7 @@ enum dw9719_model {
+ 	DW9719,
+ 	DW9761,
+ 	DW9800K,
++	GT9767,
+ };
+ 
+ struct dw9719_device {
+@@ -144,6 +150,8 @@ static int dw9719_power_up(struct dw9719_device *dw9719, bool detect)
+ 			dw9719->sac_mode = DW9800K_DEFAULT_SAC;
+ 			dw9719->vcm_freq = DW9800K_DEFAULT_VCM_FREQ;
+ 			goto props;
++		case GT9767:
++			goto init;
+ 		default:
+ 			break;
+ 		}
+@@ -187,6 +195,7 @@ static int dw9719_power_up(struct dw9719_device *dw9719, bool detect)
+ 					 &dw9719->vcm_freq);
+ 	}
+ 
++init:
+ 	switch (dw9719->model) {
+ 	case DW9800K:
+ 		cci_write(dw9719->regmap, DW9719_CONTROL, DW9719_ENABLE_RINGING, &ret);
+@@ -207,6 +216,12 @@ static int dw9719_power_up(struct dw9719_device *dw9719, bool detect)
+ 		cci_write(dw9719->regmap, DW9718S_SW,
+ 			  dw9719->vcm_freq & DW9718S_SW_VCM_FREQ_MASK, &ret);
+ 		break;
++	case GT9767:
++		cci_write(dw9719->regmap, DW9719_MODE, GT9767_MODE, &ret);
++		cci_write(dw9719->regmap, DW9719_VCM_FREQ, GT9767_VCM_FREQ, &ret);
++		cci_write(dw9719->regmap, DW9761_VCM_PRELOAD,
++			  GT9767_VCM_PRELOAD, &ret);
++		break;
+ 	case DW9761:
+ 		cci_write(dw9719->regmap, DW9761_VCM_PRELOAD,
+ 			  DW9761_DEFAULT_VCM_PRELOAD, &ret);
+@@ -453,6 +468,7 @@ static const struct of_device_id dw9719_of_table[] = {
+ 	{ .compatible = "dongwoon,dw9719", .data = (const void *)DW9719 },
+ 	{ .compatible = "dongwoon,dw9761", .data = (const void *)DW9761 },
+ 	{ .compatible = "dongwoon,dw9800k", .data = (const void *)DW9800K },
++	{ .compatible = "giantec,gt9767", .data = (const void *)GT9767 },
+ 	{ }
+ };
+ MODULE_DEVICE_TABLE(of, dw9719_of_table);

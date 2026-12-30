@@ -130,11 +130,11 @@ Wait for the mobile data and USB-C work to settle rather than carry copies of it
 - **Battery life.** The kernel cannot change the processor's speed on this chip,
   and sleep saves less power than it should. Both affect all sister phones.
   Expect clearly shorter battery life than with Android.
-- **Cameras.** Better than thought earlier: a developer published camera support
-  for the Mi A2 in November 2026, including fixes to the shared camera code. Our
-  sensors are different. The wide camera is the best first try, if it is the
-  HI846, which has a driver. The main (S5KGM1) and front (S5K3T1) cameras need
-  new drivers, and picture quality will be well below Android's.
+- **Cameras.** Main, front and wide are built, with Nokia's own settings, and
+  [tested with stand-ins](hardware.md#cameras) for the camera chips. A developer
+  published camera support for the Mi A2 in November 2026, and we use those fixes to
+  the shared code. There is no autofocus, and picture quality will be well below
+  Android's. Some phones have a wide camera (GC8034) without a driver.
 - **GPS.** Not working on any phone with this chip.
 - **Fingerprint reader.** Not planned. It depends on closed software in the
   phone's secure area.
@@ -150,7 +150,7 @@ Without the phone, in this order:
 5. Vibration, LED, flashlight (built)
 6. The short start-up list as a backup for the display (built)
 7. Sensors: rotation, light, proximity (built)
-8. Cameras, the wide one first
+8. Cameras: main, front and wide (built)
 
 These go into the separate `tianma-full` and `hlt-full` builds, so `safe` stays
 as simple as possible for the first boot.

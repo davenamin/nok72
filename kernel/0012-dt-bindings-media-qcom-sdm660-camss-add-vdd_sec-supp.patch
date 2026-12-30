@@ -1,0 +1,34 @@
+From 29e15573f6fa7a1ba4fb6ad508a61e550adb95c2 Mon Sep 17 00:00:00 2001
+From: Gianluca Boiano <morf3089@gmail.com>
+Date: Sat, 21 Nov 2026 18:27:53 +0100
+Subject: [PATCH] dt-bindings: media: qcom,sdm660-camss: add vdd_sec supply
+
+The driver requests a vdd_sec supply for each SDM660 CSID (PM660L LDO1
+on reference designs, as in the downstream camera DT), but the binding
+does not describe it, so boards that provide it fail dtbs_check.
+
+Document the supply. Keep it optional so that existing boards stay
+valid.
+
+Co-developed-by: Kulesha Evgeniy <voovdop@gmail.com>
+Signed-off-by: Kulesha Evgeniy <voovdop@gmail.com>
+Signed-off-by: Gianluca Boiano <morf3089@gmail.com>
+---
+ .../devicetree/bindings/media/qcom,sdm660-camss.yaml          | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/Documentation/devicetree/bindings/media/qcom,sdm660-camss.yaml b/Documentation/devicetree/bindings/media/qcom,sdm660-camss.yaml
+index 6e6ad8390..2aa3b5fb4 100644
+--- a/Documentation/devicetree/bindings/media/qcom,sdm660-camss.yaml
++++ b/Documentation/devicetree/bindings/media/qcom,sdm660-camss.yaml
+@@ -226,6 +226,10 @@ properties:
+     description:
+       Definition of the regulator used as analog power supply.
+ 
++  vdd_sec-supply:
++    description:
++      Secondary CSID supply (PM660L LDO1 on reference designs).
++
+ required:
+   - clock-names
+   - clocks

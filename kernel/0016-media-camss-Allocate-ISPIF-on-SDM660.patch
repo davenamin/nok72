@@ -1,0 +1,73 @@
+From 78366233873f33031990d9611cff7dea3c57025a Mon Sep 17 00:00:00 2001
+From: Kulesha Evgeniy <voovdop@gmail.com>
+Date: Wed, 18 Nov 2026 22:29:48 +0200
+Subject: [PATCH] media: camss: Allocate ISPIF on SDM660
+
+SDM660 has an ISPIF and the CAMSS resources already describe it, but
+camss_probe() only allocates the ISPIF object for the older SoCs. As a
+result msm_ispif_subdev_init() returns early and the ISPIF is not
+available in the media pipeline: CSID outputs go straight to the VFE
+RDIs, nothing reaches the VFE and every capture times out with
+'VFE sof timeout'.
+
+Allocate the ISPIF for CAMSS_660 as well.
+
+ispif_reset() now runs on SDM660, so also make it release the VFE power
+domains it already took when a later step fails, instead of returning
+with them held.
+
+Fixes: 9d95baf9fcf8 ("media: camss: Make ISPIF subdevice optional")
+Signed-off-by: Kulesha Evgeniy <voovdop@gmail.com>
+Co-developed-by: Gianluca Boiano <morf3089@gmail.com>
+Signed-off-by: Gianluca Boiano <morf3089@gmail.com>
+---
+ drivers/media/platform/qcom/camss/camss-ispif.c | 8 +++++---
+ drivers/media/platform/qcom/camss/camss.c       | 3 ++-
+ 2 files changed, 7 insertions(+), 4 deletions(-)
+
+diff --git a/drivers/media/platform/qcom/camss/camss-ispif.c b/drivers/media/platform/qcom/camss/camss-ispif.c
+index 20ccd7b1f..e39748bed 100644
+--- a/drivers/media/platform/qcom/camss/camss-ispif.c
++++ b/drivers/media/platform/qcom/camss/camss-ispif.c
+@@ -329,13 +329,13 @@ static int ispif_reset(struct ispif_device *ispif, u8 vfe_id)
+ 
+ 	ret = camss_pm_domain_on(camss, PM_DOMAIN_VFE1);
+ 	if (ret < 0)
+-		return ret;
++		goto err_vfe0_off;
+ 
+ 	ret = camss_enable_clocks(ispif->nclocks_for_reset,
+ 				  ispif->clock_for_reset,
+ 				  camss->dev);
+ 	if (ret < 0)
+-		return ret;
++		goto err_vfe1_off;
+ 
+ 	ret = ispif_vfe_reset(ispif, vfe_id);
+ 	if (ret)
+@@ -343,8 +343,10 @@ static int ispif_reset(struct ispif_device *ispif, u8 vfe_id)
+ 
+ 	camss_disable_clocks(ispif->nclocks_for_reset, ispif->clock_for_reset);
+ 
+-	camss_pm_domain_off(camss, PM_DOMAIN_VFE0);
++err_vfe1_off:
+ 	camss_pm_domain_off(camss, PM_DOMAIN_VFE1);
++err_vfe0_off:
++	camss_pm_domain_off(camss, PM_DOMAIN_VFE0);
+ 
+ 	return ret;
+ }
+diff --git a/drivers/media/platform/qcom/camss/camss.c b/drivers/media/platform/qcom/camss/camss.c
+index be2c83391..19f89099c 100644
+--- a/drivers/media/platform/qcom/camss/camss.c
++++ b/drivers/media/platform/qcom/camss/camss.c
+@@ -5405,7 +5405,8 @@ static int camss_probe(struct platform_device *pdev)
+ 	if (camss->res->version == CAMSS_8x16 ||
+ 	    camss->res->version == CAMSS_8x39 ||
+ 	    camss->res->version == CAMSS_8x53 ||
+-	    camss->res->version == CAMSS_8x96) {
++	    camss->res->version == CAMSS_8x96 ||
++	    camss->res->version == CAMSS_660) {
+ 		camss->ispif = devm_kcalloc(dev, 1, sizeof(*camss->ispif), GFP_KERNEL);
+ 		if (!camss->ispif)
+ 			return -ENOMEM;

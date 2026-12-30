@@ -3,7 +3,7 @@ maintainer="nok72 developers <nok72@example.invalid>"
 pkgname=device-nokia-daredevil
 pkgdesc="HMD Global Nokia 7.2"
 pkgver=1
-pkgrel=7
+pkgrel=8
 url="https://postmarketos.org"
 license="MIT"
 arch="aarch64"
@@ -68,13 +68,13 @@ kernel_hlt() {
 }
 
 kernel_tianma_full() {
-	pkgdesc="Like tianma, plus graphics, charging, sound, lights, Wi-Fi and Bluetooth (not tested yet)"
+	pkgdesc="Like tianma, plus graphics, charging, sound, sensors, cameras, Wi-Fi and Bluetooth (not tested yet)"
 	depends="$_full_depends"
 	devicepkg_subpackage_kernel $startdir $pkgname $subpkgname
 }
 
 kernel_hlt_full() {
-	pkgdesc="Like hlt, plus graphics, charging, sound, lights, Wi-Fi and Bluetooth (not tested yet)"
+	pkgdesc="Like hlt, plus graphics, charging, sound, sensors, cameras, Wi-Fi and Bluetooth (not tested yet)"
 	depends="$_full_depends"
 	devicepkg_subpackage_kernel $startdir $pkgname $subpkgname
 }
