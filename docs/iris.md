@@ -6,8 +6,9 @@ was worked out from published kernel sources only. Nothing here has been tried
 on a phone.
 
 The [display driver](hardware.md#the-display-driver) in this repo uses only the
-[bypass](#bypass). The rest is for the other way: Nokia's, where the picture
-goes through the chip.
+[bypass](#bypass). Its
+[backup mode](#the-backup-mode) uses the short list. The rest is for the other way:
+Nokia's, where the picture goes through the chip.
 
 ## Summary
 
@@ -124,8 +125,35 @@ is for read stability.
    compression, then a few writes to the enhancement blocks.
 5. The panel's own commands, [wrapped](#panel-commands).
 
-At switch-off Nokia sends only the panel's commands. The chip has no switch-off
-sequence of its own.
+At switch-off Nokia first stops the display port at the next frame
+(`f0220004`=`21000802`, `f0220064`=`1`), waits 16 ms, and then sends the panel's
+commands. Then the chip loses its power, so nothing else has to be undone.
+
+## The backup mode
+
+The display driver has the short list built in, for the case that the bypass
+shows no picture. It is off unless asked for. To try it, over USB networking or
+from a terminal:
+
+```sh
+echo Y | sudo tee /sys/module/panel_nokia_daredevil/parameters/iris_pass_through
+# turn the screen off and on with the power button, then look at the picture
+```
+
+`N` goes back to the bypass, also from the next time the screen turns on. To have
+it from the start, add `panel_nokia_daredevil.iris_pass_through=1` to
+`kernel-cmdline.conf` in the device package.
+
+In this mode the driver sends the 168 writes in the order above, and the chip
+passes the commands on to the panel. The driver does not read the chip revision,
+as Nokia's driver does not use it either.
+
+In an emulator, the driver's packets were compared with the table in Nokia's
+device tree, and with what Nokia's own code makes of the panel commands. For both
+panels they are the same, in the same order and link mode, with pauses at least
+as long. The one difference is that some two-byte panel commands go out as short
+packets instead of long ones, as in the bypass mode. Switching modes and errors on
+the link were tested too. Only the phone can show whether a picture appears.
 
 ## Registers
 
@@ -146,10 +174,10 @@ Clock steps, revision A1:
 
 | Step | Writes | Pause after |
 |---|---|---|
-| 0 | `04`=`2820f`, `00`=`f9` | 1 ms |
-| 1 | `00`=`f0` | 30 ms |
-| 2 | `00`=`0`, `34`=`a1582d`, `64`=`60b`, `18`=`a9019`, `14`=`f1`, `14`=`f8` | 2 ms |
-| 3 | `14`=`f0` | 30 ms |
+| 0 | `04`=`2820f`, `00`=`f9` | 1 µs |
+| 1 | `00`=`f0` | 30 µs |
+| 2 | `00`=`0`, `34`=`a1582d`, `64`=`60b`, `18`=`a9019`, `14`=`f1`, `14`=`f8` | 2 µs |
+| 3 | `14`=`f0` | 30 µs |
 | 4 | `14`=`20000` | |
 | 5 | `34`=`a15c2d`, `1c`=`1e0f013`, `14`=`20001`, `14`=`20000`, `1c`=`1e0f813`, `1c`=`1e0f013` | |
 | 6 | `34`=`a3781d`, `64`=`0`, `00`=`200fc` | |

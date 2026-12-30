@@ -18,9 +18,10 @@ there is unknown.
 | `kernel/0003-*.patch` | Driver for the FocalTech touch controller |
 | `kernel/0004-*.patch` | Driver for both display panels |
 | `kernel/0005-*.patch` | The device trees with native display |
-| `kernel/0006-*.patch` | The `-full` device trees, which add graphics acceleration, charging, sound, Wi-Fi and Bluetooth |
+| `kernel/0006-*.patch` | The `-full` device trees, which add graphics acceleration, charging, sound, vibration, lights, Wi-Fi and Bluetooth |
 | `kernel/0007-*.patch` | Makes the battery gauge driver set the temperature limits for charging |
 | `kernel/0008-*.patch` | Lets the speaker amplifier driver handle both amplifiers that Nokia used |
+| `kernel/0009-*.patch` | Makes the vibration driver work with this phone's power chip, within Nokia's limits |
 | `tools/get-touch-firmware.py` | Extracts the touch firmware from HMD's source again |
 | `pmaports/device-nokia-daredevil/` | Nura device package |
 | `pmaports/firmware-nokia-daredevil/` | Touch firmware package |
@@ -57,7 +58,7 @@ only the display setup differs.
 | `safe` | Keeps the picture the bootloader set up. Works with either panel. The screen will probably not come back after being turned off. | Tianma panel only |
 | `tianma` | Native, for the Tianma panel | yes |
 | `hlt` | Native, for the HLT panel | no |
-| `tianma-full`, `hlt-full` | Same as above, plus graphics acceleration, battery level, charging, sound, Wi-Fi and Bluetooth | same |
+| `tianma-full`, `hlt-full` | Same as above, plus graphics acceleration, battery level, charging, sound, vibration, lights, Wi-Fi and Bluetooth | same |
 
 **Start with `safe`.** The others rely on a mode of the display chip that
 Nokia does not use, so they may give a black screen. The
@@ -125,7 +126,8 @@ Try this only after `safe` has booted. Choose `tianma` or `hlt` in
 `pmbootstrap init`, build with `pmbootstrap install --zap` so that nothing of
 the earlier choice is left, and start the image the same way. If the screen
 stays black, USB networking may still work, and `dmesg` there shows what went
-wrong. To go back, hold the power button to restart, then return to the other
+wrong. There is also a [backup mode](docs/iris.md#the-backup-mode) to try then, which
+uses the display chip the way Nokia does. It needs one command and no new image. To go back, hold the power button to restart, then return to the other
 slot as above. How it works and what has been checked is in the
 [hardware notes](docs/hardware.md#the-display-bridge).
 
@@ -237,6 +239,32 @@ sudo arecord -D hw:0,1 -f S16_LE -r 48000 -c 1 -d 5 /tmp/voice.wav
 | Headphones work, the speaker is silent | The amplifier. Please note which `mode` it said. |
 
 More in the [hardware notes](docs/hardware.md#sound).
+
+## Vibration, lights and flashlight
+
+These are in the `-full` variants and have not run on a phone yet.
+
+```sh
+# flashlight: dim, brighter, off. Do not look into it.
+cd /sys/class/leds/white:flash
+echo 20 | sudo tee brightness; sleep 2; echo 100 | sudo tee brightness; sleep 2
+echo 0 | sudo tee brightness
+
+# the three status lights, two seconds each
+for i in red green orange; do
+  echo $i; echo 255 | sudo tee /sys/class/leds/$i:status/brightness; sleep 2
+  echo 0 | sudo tee /sys/class/leds/$i:status/brightness
+done
+
+# vibration: enter 4 or 5 at the prompt, -1 to stop
+sudo apk add linuxconsoletools
+grep -A4 -i haptics /proc/bus/input/devices     # shows the event number
+sudo fftest /dev/input/eventN
+```
+
+Please note which of the status lights really light up, and where. Stop the
+vibration if it rattles or gets loud. More in the
+[hardware notes](docs/hardware.md#vibration-lights-and-flashlight).
 
 ## Wi-Fi and Bluetooth
 

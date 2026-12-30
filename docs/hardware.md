@@ -21,6 +21,8 @@ The image holds two trees, SDM660 and SDM636. The SDM660 one applies here.
 | Touch, variant 1 | FocalTech on SPI `c178000`, CS0, 5 MHz | added by `kernel/0003-*.patch`, untested on a phone |
 | Touch, variant 2 | Himax on the same SPI bus, 10 MHz. The device tree says CS1, but the driver uses CS0 | `himax_hx83112b` supports HX83112A, but only over I2C |
 | Touch control | IRQ gpio67, reset gpio66, 1.8 V from L11A | |
+| Vibration | motor (LRA) on the PM660 | yes, [in the `-full` variants](#vibration-lights-and-flashlight) |
+| Lights | flashlight and status LED on the PM660L | yes, same |
 | NFC | `sec-nfc` on I2C `c1b6000`, address 0x27 | `s3fwrn5` likely |
 | SAR sensor | `abov_sar` on I2C `c1b7000`, address 0x20 | not checked |
 | Fingerprint | Sunwave, Silead or CDFinger; IRQ gpio72, reset gpio20 | no |
@@ -78,9 +80,9 @@ driver and the PM660L backlight. Not yet run on a phone. What has been checked:
 
 What only the phone can show:
 
-- Whether the bypass works at all. If it does not, the picture has to go through
-  the Iris the way Nokia does it. The [register map](iris.md) covers what that
-  needs.
+- Whether the bypass works at all. If it does not, the driver has a
+  [backup mode](iris.md#the-backup-mode) that sends the picture through the Iris,
+  like Nokia does. It can be switched on without building a new image.
 - Whether the bypassed link carries about 1 Gbit/s per lane cleanly.
 - Whether the panel's bias supply (LCDB in PM660L) stays on. Mainline has no
   driver for it, so it is left as the bootloader set it.
@@ -313,6 +315,32 @@ used. The emulator says nothing about how it sounds.
 
 Sources: the `sound` and `analog-codec` nodes in the phone's device tree,
 `mixer_paths.xml`, and `sdm660-internal.c` and `msm-analog-cdc.c` in [HMD's kernel
+source](https://github.com/HMD-OSS-Archive/android_kernel_nokia_7.2).
+
+## Vibration, lights and flashlight
+
+All three are parts of the power chips. Values are Nokia's unless noted.
+
+- **Vibration.** The motor runs at 235 Hz (4255 µs per swing) with at most 3.2 V and
+  0.8 A, and is braked at the end. The mainline driver was made for a newer power
+  chip. Without patch 0009 it would have used 3.6 V, and changed two registers that
+  mean something else on the PM660. Nokia also corrects the 235 Hz for each chip's
+  clock, by up to 10 %. That is not done here, so vibration may feel weaker than in
+  Android. `qcom,wave-play-rate-us` in the device tree changes it.
+- **Status lights.** Nokia's device tree lists red, green and orange outputs, and
+  its light software only uses red and green. Which ones really have an LED is not
+  known, so there are three separate lights.
+- **Flashlight.** Both LEDs beside the camera are used together, with 0.3 A for the
+  flashlight and 1 A for the flash. Nokia allows 1 A and 3 A. The lower values are
+  on purpose, for the first tests. Nokia's tree lists a third flash output, which
+  is left out, as nothing shows what it is connected to.
+
+Tested in an emulator with the real drivers and a stand-in for the power chips that
+records every write: voltage, current, speed and brake are as above, each light
+switches its own output, and everything is off again afterwards.
+
+Sources: the `qcom,haptics`, `qcom,leds` and `qcom,pwms` nodes in the phone's device
+tree, and `qpnp-haptic.c` in [HMD's kernel
 source](https://github.com/HMD-OSS-Archive/android_kernel_nokia_7.2).
 
 ## Wi-Fi and Bluetooth

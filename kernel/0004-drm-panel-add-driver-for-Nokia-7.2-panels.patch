@@ -4,12 +4,16 @@ Subject: [PATCH] drm/panel: Add driver for the Nokia 7.2 panels
 The phone has a Pixelworks Iris 3 display processor between the SoC and the
 panel. Put it in analog bypass, then use the panel like any other. The
 sequences come from HMD Global's kernel source and device tree.
+
+The vendor does not use the bypass. In case it does not work, a module
+parameter makes the picture go through the Iris, with the vendor's shortest
+set of register writes.
 ---
- .../display/panel/nokia,daredevil-panel.yaml       |  95 ++++++
+ .../display/panel/nokia,daredevil-panel.yaml       |  95 +++
  drivers/gpu/drm/panel/Kconfig                      |  12 +
  drivers/gpu/drm/panel/Makefile                     |   1 +
- drivers/gpu/drm/panel/panel-nokia-daredevil.c      | 371 +++++++++++++++++++++
- 4 files changed, 479 insertions(+)
+ drivers/gpu/drm/panel/panel-nokia-daredevil.c      | 856 +++++++++++++++++++++
+ 4 files changed, 964 insertions(+)
 
 diff --git a/Documentation/devicetree/bindings/display/panel/nokia,daredevil-panel.yaml b/Documentation/devicetree/bindings/display/panel/nokia,daredevil-panel.yaml
 new file mode 100644
@@ -149,18 +153,22 @@ index 962f1da82..677d114d1 100644
  obj-$(CONFIG_DRM_PANEL_NOVATEK_NT35560) += panel-novatek-nt35560.o
 diff --git a/drivers/gpu/drm/panel/panel-nokia-daredevil.c b/drivers/gpu/drm/panel/panel-nokia-daredevil.c
 new file mode 100644
-index 000000000..2a27d933a
+index 000000000..ba506b709
 --- /dev/null
 +++ b/drivers/gpu/drm/panel/panel-nokia-daredevil.c
-@@ -0,0 +1,371 @@
+@@ -0,0 +1,856 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Display modules of the Nokia 7.2, which sit behind a Pixelworks Iris 3
 + *
 + * The Iris is a picture processor on the DSI link between the SoC and the
-+ * panel. It is controlled by packets on that same link. This driver only tells
-+ * it to connect its input straight to its output ("analog bypass"). From then
-+ * on, the panel can be used as if the Iris was not there.
++ * panel. It is controlled by packets on that same link. By default this driver
++ * only tells it to connect its input straight to its output ("analog bypass").
++ * From then on, the panel can be used as if the Iris was not there.
++ *
++ * With iris_pass_through set, the picture goes through the Iris like it does in
++ * the vendor's system, but without enhancement. The Iris then has to be told
++ * about the clocks and the timing, and it sends the commands to the panel.
 + *
 + * Panel sequences come from the vendor device tree, the Iris ones from the
 + * GPL-2.0 driver in HMD Global's kernel:
@@ -171,6 +179,7 @@ index 000000000..2a27d933a
 +#include <linux/delay.h>
 +#include <linux/gpio/consumer.h>
 +#include <linux/module.h>
++#include <linux/moduleparam.h>
 +#include <linux/of.h>
 +#include <linux/regulator/consumer.h>
 +#include <linux/unaligned.h>
@@ -191,8 +200,49 @@ index 000000000..2a27d933a
 +#define IRIS_TX_CTRL			0xf0c00000
 +#define IRIS_TX_UPDATE			0xf0c00004
 +
++/* The Iris sends a command to the panel when these are written */
++#define IRIS_TX_CMD_HEADER		0xf0c1c010
++#define IRIS_TX_CMD_WRITE		BIT(24)
++#define IRIS_TX_CMD_LP			BIT(25)
++#define IRIS_TX_CMD_LONG		BIT(26)
++#define IRIS_TX_CMD_PAYLOAD		0xf0c1c014
++
++#define IRIS_MAX_WRITES			22
++#define IRIS_MAX_PACKET			((1 + 2 * IRIS_MAX_WRITES) * sizeof(u32))
++
++static bool iris_pass_through;
++module_param(iris_pass_through, bool, 0644);
++MODULE_PARM_DESC(iris_pass_through,
++		 "Send the picture through the Iris instead of around it, from the next time the display turns on (default: off)");
++
++struct iris_write {
++	u32 reg;
++	u32 val;
++};
++
++/* Without writes, count registers from reg on are cleared */
++struct iris_packet {
++	const struct iris_write *writes;
++	u32 reg;
++	u8 count;
++	u8 delay_us;
++};
++
++#define IRIS_PACKET(_writes, _delay_us) {		\
++	.writes = _writes,				\
++	.count = ARRAY_SIZE(_writes),			\
++	.delay_us = _delay_us,				\
++}
++
++#define IRIS_ZEROES(_reg, _count) {			\
++	.reg = _reg,					\
++	.count = _count,				\
++}
++
 +struct daredevil_desc {
 +	const struct drm_display_mode *mode;
++	const struct iris_packet *iris_timing;
++	unsigned int num_iris_timing;
 +	void (*on)(struct mipi_dsi_multi_context *dsi_ctx);
 +	void (*off)(struct mipi_dsi_multi_context *dsi_ctx);
 +};
@@ -205,6 +255,11 @@ index 000000000..2a27d933a
 +	struct clk *iris_clk;
 +	struct gpio_desc *iris_reset;
 +	struct gpio_desc *reset;
++
++	/* Wraps the panel commands in packets for the Iris */
++	struct mipi_dsi_host iris_host;
++	struct mipi_dsi_host *real_host;
++	bool pass_through;
 +};
 +
 +static const struct regulator_bulk_data daredevil_supplies[] = {
@@ -243,6 +298,345 @@ index 000000000..2a27d933a
 +	daredevil_iris_write(dsi_ctx, IRIS_SYS_BYPASS, IRIS_SYS_BYPASS_ENTER,
 +			     IRIS_SYS_BYPASS, 0);
 +	mipi_dsi_usleep_range(dsi_ctx, 10000, 11000);
++}
++
++/*
++ * Everything below, up to the panels, is what the vendor's table for the
++ * bootloader contains ("lightup-sequence-cont-splash"), in the same order. It
++ * leaves out all picture enhancement. The vendor's source does not say what most
++ * of the registers do.
++ */
++static const struct iris_write iris_rx_link[] = {
++	{ 0xf0040008, 0x005c0280 },
++	{ 0xf0040808, 0x0f020200 },
++	{ 0xf0040910, 0x0000000c },
++	{ 0xf0040a00, 0x00000060 },
++	{ 0xf0040a04, 0x0002004e },
++	{ 0xf0040a10, 0x0002004e },
++	{ 0xf0040a18, 0x0002004e },
++	{ 0xf0040a20, 0x0002004e },
++	{ 0xf0040a28, 0x0016004e },
++};
++
++static const struct iris_packet iris_link_packets[] = {
++	IRIS_PACKET(iris_rx_link, 0),
++};
++
++static const struct iris_write iris_pll_1[] = {
++	{ 0xf0000004, 0x0002820f },
++	{ 0xf0000000, 0x000000f9 },
++};
++
++static const struct iris_write iris_pll_2[] = {
++	{ 0xf0000000, 0x000000f0 },
++};
++
++static const struct iris_write iris_pll_3[] = {
++	{ 0xf0000000, 0x00000000 },
++	{ 0xf0000034, 0x00a1582d },
++	{ 0xf0000064, 0x0000060b },
++	{ 0xf0000018, 0x000a9019 },
++	{ 0xf0000014, 0x000000f1 },
++	{ 0xf0000014, 0x000000f8 },
++};
++
++static const struct iris_write iris_pll_4[] = {
++	{ 0xf0000014, 0x000000f0 },
++};
++
++static const struct iris_write iris_pll_5[] = {
++	{ 0xf0000014, 0x00020000 },
++};
++
++static const struct iris_write iris_pll_6[] = {
++	{ 0xf0000034, 0x00a15c2d },
++	{ 0xf000001c, 0x01e0f013 },
++	{ 0xf0000014, 0x00020001 },
++	{ 0xf0000014, 0x00020000 },
++	{ 0xf000001c, 0x01e0f813 },
++	{ 0xf000001c, 0x01e0f013 },
++};
++
++static const struct iris_write iris_pll_7[] = {
++	{ 0xf0000034, 0x00a3781d },
++	{ 0xf0000064, 0x00000000 },
++	{ 0xf0000000, 0x000200fc },
++};
++
++static const struct iris_write iris_sys_1[] = {
++	{ 0xf0000028, 0x00000008 },
++	{ 0xf0000044, 0x00000027 },
++	{ 0xf0000048, 0x00008180 },
++	{ 0xf000004c, 0x0000d400 },
++};
++
++static const struct iris_write iris_sys_2[] = {
++	{ 0xf0000048, 0x00008180 },
++	{ 0xf000004c, 0x0000d400 },
++	{ 0xf0000074, 0x5c00000d },
++};
++
++static const struct iris_write iris_rx_1[] = {
++	{ 0xf0040238, 0x00770000 },
++	{ 0xf0040300, 0x04370000 },
++	{ 0xf0040304, 0x09230000 },
++	{ 0xf0041804, 0x00000924 },
++	{ 0xf0040104, 0x00000000 },
++	{ 0xf0040144, 0x0010021c },
++	{ 0xf0040148, 0x0000021c },
++	{ 0xf0040080, 0x00000000 },
++};
++
++static const struct iris_write iris_tx_1[] = {
++	{ 0xf0d00200, 0x00000060 },
++	{ 0xf0d00004, 0x00410304 },
++	{ 0xf0d0001c, 0x0000000c },
++};
++
++static const struct iris_write iris_tx_2[] = {
++	{ 0xf0c00050, 0x3d030007 },
++	{ 0xf0c00054, 0x250a2409 },
++	{ 0xf0c00058, 0x25092109 },
++	{ 0xf0c00004, 0x00000201 },
++	{ 0xf0c00018, 0x034e0102 },
++	{ 0xf0c00024, 0x007ef400 },
++	{ 0xf0c00028, 0x00ffff17 },
++	{ 0xf0c0002c, 0x0a8c0780 },
++	{ 0xf0c00030, 0x000160c6 },
++	{ 0xf0c00044, 0x0000c018 },
++	{ 0xf0c00010, 0x0010021c },
++	{ 0xf0c00014, 0x0000021c },
++	{ 0xf0c00008, 0x00000011 },
++	{ 0xf0c0000c, 0x001f0438 },
++	{ 0xf0c00000, 0x0201c039 },
++};
++
++static const struct iris_write iris_tx_3[] = {
++	{ 0xf0c00018, 0x034e0102 },
++};
++
++static const struct iris_write iris_dport_2[] = {
++	{ 0xf0220064, 0x00000001 },
++};
++
++static const struct iris_write iris_input_1[] = {
++	{ 0xf0240000, 0x00a00284 },
++	{ 0xf0240004, 0x0040001c },
++	{ 0xf0240008, 0x09240438 },
++	{ 0xf024000c, 0x021c021c },
++	{ 0xf0240010, 0x021c021c },
++	{ 0xf0240014, 0x09240438 },
++	{ 0xf0240018, 0xe4100010 },
++	{ 0xf024001c, 0x00000aaa },
++	{ 0xf0240020, 0x00000000 },
++	{ 0xf0240024, 0x09240438 },
++	{ 0xf0240028, 0x09240438 },
++	{ 0xf024002c, 0x09240438 },
++};
++
++static const struct iris_write iris_input_2[] = {
++	{ 0xf0240084, 0xffffffff },
++};
++
++static const struct iris_write iris_input_3[] = {
++	{ 0xf0240140, 0x00000000 },
++	{ 0xf0240144, 0x09230000 },
++	{ 0xf0240148, 0x04370000 },
++};
++
++static const struct iris_write iris_input_4[] = {
++	{ 0xf024014c, 0x00000001 },
++};
++
++static const struct iris_write iris_dsc_den_1[] = {
++	{ 0xf069ff00, 0x00000001 },
++};
++
++static const struct iris_write iris_dsc_enc_1[] = {
++	{ 0xf0600000, 0x00000003 },
++	{ 0xf0600004, 0x00000002 },
++};
++
++static const struct iris_write iris_dsc_enc_2[] = {
++	{ 0xf0600114, 0x00000004 },
++};
++
++static const struct iris_write iris_peaking_1[] = {
++	{ 0xf0a0005c, 0x000000f0 },
++	{ 0xf0a00070, 0x00000008 },
++	{ 0xf0a00090, 0x00000001 },
++};
++
++static const struct iris_write iris_cm_1[] = {
++	{ 0xf05600f8, 0xffffffff },
++	{ 0xf0560140, 0x00000001 },
++};
++
++/* Clocks, system, receiver and transmitter */
++static const struct iris_packet iris_first_packets[] = {
++	IRIS_PACKET(iris_pll_1, 1),
++	IRIS_PACKET(iris_pll_2, 30),
++	IRIS_PACKET(iris_pll_3, 2),
++	IRIS_PACKET(iris_pll_4, 30),
++	IRIS_PACKET(iris_pll_5, 0),
++	IRIS_PACKET(iris_pll_6, 0),
++	IRIS_PACKET(iris_pll_7, 0),
++	IRIS_PACKET(iris_sys_1, 0),
++	IRIS_PACKET(iris_sys_2, 0),
++	IRIS_PACKET(iris_rx_1, 0),
++	IRIS_PACKET(iris_tx_1, 0),
++	IRIS_PACKET(iris_tx_2, 0),
++	IRIS_PACKET(iris_tx_3, 0),
++};
++
++/* Input, compression off, and the parts of the enhancement that must be set */
++static const struct iris_packet iris_last_packets[] = {
++	IRIS_ZEROES(0xf0220028, 1),
++	IRIS_PACKET(iris_dport_2, 0),
++	IRIS_PACKET(iris_input_1, 0),
++	IRIS_PACKET(iris_input_2, 0),
++	IRIS_PACKET(iris_input_3, 0),
++	IRIS_PACKET(iris_input_4, 0),
++	IRIS_ZEROES(0xf0680000, 2),
++	IRIS_ZEROES(0xf068000c, 22),
++	IRIS_PACKET(iris_dsc_den_1, 0),
++	IRIS_PACKET(iris_dsc_enc_1, 0),
++	IRIS_ZEROES(0xf0600064, 22),
++	IRIS_ZEROES(0xf0600008, 8),
++	IRIS_PACKET(iris_dsc_enc_2, 0),
++	IRIS_PACKET(iris_peaking_1, 0),
++	IRIS_PACKET(iris_cm_1, 0),
++};
++
++/* Stop the display port at the next frame */
++static const struct iris_write iris_dport_off[] = {
++	{ 0xf0220004, 0x21000802 },
++	{ 0xf0220064, 0x00000001 },
++};
++
++static const struct iris_packet iris_off_packets[] = {
++	IRIS_PACKET(iris_dport_off, 0),
++};
++
++static void daredevil_iris_send(struct mipi_dsi_multi_context *dsi_ctx,
++				const struct iris_packet *packets,
++				unsigned int num_packets)
++{
++	u8 buf[IRIS_MAX_PACKET];
++	unsigned int i, j;
++
++	put_unaligned_le32(IRIS_WRITE, buf);
++
++	for (i = 0; i < num_packets; i++) {
++		const struct iris_packet *packet = &packets[i];
++		u8 *p = buf + sizeof(u32);
++
++		for (j = 0; j < packet->count; j++) {
++			struct iris_write write = { packet->reg + j * 4, 0 };
++
++			if (packet->writes)
++				write = packet->writes[j];
++
++			put_unaligned_le32(write.reg, p);
++			put_unaligned_le32(write.val, p + 4);
++			p += 8;
++		}
++
++		mipi_dsi_generic_write_multi(dsi_ctx, buf, p - buf);
++		if (packet->delay_us)
++			mipi_dsi_usleep_range(dsi_ctx, packet->delay_us,
++					      packet->delay_us + 50);
++	}
++}
++
++static ssize_t daredevil_iris_transfer(struct mipi_dsi_host *host,
++				       const struct mipi_dsi_msg *msg)
++{
++	struct daredevil_panel *ctx = container_of(host, struct daredevil_panel,
++						   iris_host);
++	struct mipi_dsi_msg iris_msg = {
++		.channel = msg->channel,
++		.type = MIPI_DSI_GENERIC_LONG_WRITE,
++	};
++	struct mipi_dsi_packet packet;
++	u8 buf[IRIS_MAX_PACKET];
++	u8 *p = buf;
++	u32 header;
++	size_t i;
++	int ret;
++
++	if (msg->rx_len)
++		return -EOPNOTSUPP;
++
++	ret = mipi_dsi_create_packet(&packet, msg);
++	if (ret)
++		return ret;
++
++	if (packet.payload_length > (IRIS_MAX_WRITES - 1) * sizeof(u32))
++		return -EMSGSIZE;
++
++	header = msg->type | packet.header[1] << 8 | packet.header[2] << 16 |
++		 IRIS_TX_CMD_WRITE;
++	if (msg->flags & MIPI_DSI_MSG_USE_LPM)
++		header |= IRIS_TX_CMD_LP;
++	if (packet.payload_length)
++		header |= IRIS_TX_CMD_LONG;
++
++	put_unaligned_le32(IRIS_WRITE, p);
++	put_unaligned_le32(IRIS_TX_CMD_HEADER, p + 4);
++	put_unaligned_le32(header, p + 8);
++	p += 12;
++
++	for (i = 0; i < packet.payload_length; i += sizeof(u32)) {
++		u8 word[sizeof(u32)] = { };
++
++		memcpy(word, packet.payload + i,
++		       min(sizeof(word), packet.payload_length - i));
++		put_unaligned_le32(IRIS_TX_CMD_PAYLOAD, p);
++		memcpy(p + 4, word, sizeof(word));
++		p += 8;
++	}
++
++	iris_msg.tx_buf = buf;
++	iris_msg.tx_len = p - buf;
++
++	ret = ctx->real_host->ops->transfer(ctx->real_host, &iris_msg);
++
++	return ret < 0 ? ret : msg->tx_len;
++}
++
++static const struct mipi_dsi_host_ops daredevil_iris_host_ops = {
++	.transfer = daredevil_iris_transfer,
++};
++
++/* Run a panel sequence through the Iris. The DRM core serializes the callers. */
++static void daredevil_iris_panel_cmds(struct daredevil_panel *ctx,
++				      struct mipi_dsi_multi_context *dsi_ctx,
++				      void (*cmds)(struct mipi_dsi_multi_context *))
++{
++	ctx->real_host = ctx->dsi->host;
++	ctx->dsi->host = &ctx->iris_host;
++	cmds(dsi_ctx);
++	ctx->dsi->host = ctx->real_host;
++}
++
++static void daredevil_iris_start(struct daredevil_panel *ctx,
++				 struct mipi_dsi_multi_context *dsi_ctx)
++{
++	/* The first packet sets up the link for the high speed ones after it */
++	daredevil_iris_send(dsi_ctx, iris_link_packets,
++			    ARRAY_SIZE(iris_link_packets));
++	ctx->dsi->mode_flags &= ~MIPI_DSI_MODE_LPM;
++
++	daredevil_iris_send(dsi_ctx, iris_first_packets,
++			    ARRAY_SIZE(iris_first_packets));
++	daredevil_iris_send(dsi_ctx, ctx->desc->iris_timing,
++			    ctx->desc->num_iris_timing);
++	daredevil_iris_send(dsi_ctx, iris_last_packets,
++			    ARRAY_SIZE(iris_last_packets));
++
++	/* The panel itself still gets its commands in low power mode */
++	ctx->dsi->mode_flags |= MIPI_DSI_MODE_LPM;
 +}
 +
 +static void daredevil_ft8719_unlock(struct mipi_dsi_multi_context *dsi_ctx)
@@ -350,8 +744,14 @@ index 000000000..2a27d933a
 +	/* Neither chip takes high speed commands before it is set up */
 +	ctx->dsi->mode_flags |= MIPI_DSI_MODE_LPM;
 +
-+	daredevil_iris_bypass(&dsi_ctx);
-+	ctx->desc->on(&dsi_ctx);
++	ctx->pass_through = READ_ONCE(iris_pass_through);
++	if (ctx->pass_through) {
++		daredevil_iris_start(ctx, &dsi_ctx);
++		daredevil_iris_panel_cmds(ctx, &dsi_ctx, ctx->desc->on);
++	} else {
++		daredevil_iris_bypass(&dsi_ctx);
++		ctx->desc->on(&dsi_ctx);
++	}
 +	ret = dsi_ctx.accum_err;
 +	if (ret)
 +		goto err_power_off;
@@ -371,7 +771,14 @@ index 000000000..2a27d933a
 +	ctx->dsi->mode_flags &= ~MIPI_DSI_MODE_LPM;
 +
 +	/* Errors are logged by the helpers. The power goes off either way. */
-+	ctx->desc->off(&dsi_ctx);
++	if (ctx->pass_through) {
++		daredevil_iris_send(&dsi_ctx, iris_off_packets,
++				    ARRAY_SIZE(iris_off_packets));
++		mipi_dsi_msleep(&dsi_ctx, 16);
++		daredevil_iris_panel_cmds(ctx, &dsi_ctx, ctx->desc->off);
++	} else {
++		ctx->desc->off(&dsi_ctx);
++	}
 +	daredevil_power_off(ctx);
 +
 +	return 0;
@@ -405,6 +812,8 @@ index 000000000..2a27d933a
 +
 +	ctx->dsi = dsi;
 +	ctx->desc = of_device_get_match_data(dev);
++	ctx->iris_host.dev = dev;
++	ctx->iris_host.ops = &daredevil_iris_host_ops;
 +	mipi_dsi_set_drvdata(dsi, ctx);
 +
 +	ret = devm_regulator_bulk_get_const(dev, ARRAY_SIZE(daredevil_supplies),
@@ -478,8 +887,48 @@ index 000000000..2a27d933a
 +	.type = DRM_MODE_TYPE_DRIVER | DRM_MODE_TYPE_PREFERRED,
 +};
 +
++static const struct iris_write iris_tianma_timing_1[] = {
++	{ 0xf0200000, 0x0000000c },
++	{ 0xf0200004, 0x00000004 },
++	{ 0xf0200008, 0x00000438 },
++	{ 0xf020000c, 0x00000018 },
++	{ 0xf0200010, 0x00000004 },
++	{ 0xf0200014, 0x0000000c },
++	{ 0xf0200018, 0x00000924 },
++	{ 0xf020001c, 0x00000078 },
++	{ 0xf0200020, 0x00000023 },
++	{ 0xf0200024, 0x000012b7 },
++	{ 0xf0200028, 0x00000000 },
++	{ 0xf020002c, 0x00000008 },
++	{ 0xf0200030, 0x00000000 },
++	{ 0xf0210000, 0x00000001 },
++};
++
++static const struct iris_write iris_tianma_timing_2[] = {
++	{ 0xf0200028, 0x00000000 },
++	{ 0xf0200030, 0x0000000b },
++	{ 0xf0210000, 0x00000001 },
++};
++
++static const struct iris_write iris_tianma_dport_1[] = {
++	{ 0xf0220000, 0xe0004007 },
++	{ 0xf0220004, 0x21000803 },
++	{ 0xf0220008, 0x49240438 },
++	{ 0xf022000c, 0x06000800 },
++	{ 0xf0220010, 0x06081804 },
++	{ 0xf0220014, 0x00040100 },
++};
++
++static const struct iris_packet iris_tianma_timing[] = {
++	IRIS_PACKET(iris_tianma_timing_1, 0),
++	IRIS_PACKET(iris_tianma_timing_2, 0),
++	IRIS_PACKET(iris_tianma_dport_1, 0),
++};
++
 +static const struct daredevil_desc daredevil_tianma_desc = {
 +	.mode = &daredevil_tianma_mode,
++	.iris_timing = iris_tianma_timing,
++	.num_iris_timing = ARRAY_SIZE(iris_tianma_timing),
 +	.on = daredevil_tianma_on,
 +	.off = daredevil_tianma_off,
 +};
@@ -499,8 +948,48 @@ index 000000000..2a27d933a
 +	.type = DRM_MODE_TYPE_DRIVER | DRM_MODE_TYPE_PREFERRED,
 +};
 +
++static const struct iris_write iris_hlt_timing_1[] = {
++	{ 0xf0200000, 0x00000010 },
++	{ 0xf0200004, 0x00000008 },
++	{ 0xf0200008, 0x00000438 },
++	{ 0xf020000c, 0x00000038 },
++	{ 0xf0200010, 0x00000002 },
++	{ 0xf0200014, 0x00000010 },
++	{ 0xf0200018, 0x00000924 },
++	{ 0xf020001c, 0x00000020 },
++	{ 0xf0200020, 0x00000023 },
++	{ 0xf0200024, 0x00001211 },
++	{ 0xf0200028, 0x00000000 },
++	{ 0xf020002c, 0x00000008 },
++	{ 0xf0200030, 0x00000000 },
++	{ 0xf0210000, 0x00000001 },
++};
++
++static const struct iris_write iris_hlt_timing_2[] = {
++	{ 0xf0200028, 0x00000000 },
++	{ 0xf0200030, 0x0000000a },
++	{ 0xf0210000, 0x00000001 },
++};
++
++static const struct iris_write iris_hlt_dport_1[] = {
++	{ 0xf0220000, 0xe0004007 },
++	{ 0xf0220004, 0x21000803 },
++	{ 0xf0220008, 0x49240438 },
++	{ 0xf022000c, 0x06000800 },
++	{ 0xf0220010, 0x06081802 },
++	{ 0xf0220014, 0x00040100 },
++};
++
++static const struct iris_packet iris_hlt_timing[] = {
++	IRIS_PACKET(iris_hlt_timing_1, 0),
++	IRIS_PACKET(iris_hlt_timing_2, 0),
++	IRIS_PACKET(iris_hlt_dport_1, 0),
++};
++
 +static const struct daredevil_desc daredevil_hlt_desc = {
 +	.mode = &daredevil_hlt_mode,
++	.iris_timing = iris_hlt_timing,
++	.num_iris_timing = ARRAY_SIZE(iris_hlt_timing),
 +	.on = daredevil_hlt_on,
 +	.off = daredevil_hlt_off,
 +};

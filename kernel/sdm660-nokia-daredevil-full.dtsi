@@ -4,6 +4,7 @@
  * display can be tested without it.
  */
 
+#include <dt-bindings/leds/common.h>
 #include <dt-bindings/sound/qcom,q6afe.h>
 #include <dt-bindings/sound/qcom,q6asm.h>
 
@@ -92,6 +93,24 @@
 	status = "okay";
 };
 
+/*
+ * The vendor driver keeps automatic tuning to the motor off for this phone,
+ * and always drives it at this rate.
+ */
+&pm660_haptics {
+	compatible = "qcom,pm660-haptics", "qcom,spmi-haptics";
+
+	qcom,actuator-type = <HAP_TYPE_LRA>;
+	qcom,brake-pattern = <0x3 0x3 0x0 0x0>;
+	qcom,current-limit-microamp = <800000>;
+	qcom,play-mode = <HAP_PLAY_DIRECT>;
+	qcom,vmax-microvolt = <3200000>;
+	qcom,wave-play-rate-us = <4255>;
+	qcom,wave-shape = <HAP_WAVE_SINE>;
+
+	status = "okay";
+};
+
 &pm660_rradc {
 	status = "okay";
 };
@@ -110,6 +129,54 @@
 	qcom,micbias1-ext-cap;
 
 	status = "okay";
+};
+
+/*
+ * Both LEDs next to the camera together. The vendor allows up to 1 A for the
+ * flashlight and 3 A for the flash.
+ */
+&pm660l_flash {
+	status = "okay";
+
+	led-0 {
+		color = <LED_COLOR_ID_WHITE>;
+		function = LED_FUNCTION_FLASH;
+		flash-max-microamp = <1000000>;
+		flash-max-timeout-us = <1280000>;
+		led-max-microamp = <300000>;
+		led-sources = <1>, <2>;
+	};
+};
+
+/*
+ * These outputs are not combined, as it is not known which of them have an LED.
+ * The colors are the names in the vendor's device tree.
+ */
+&pm660l_lpg {
+	#address-cells = <1>;
+	#size-cells = <0>;
+
+	qcom,power-source = <1>;
+
+	status = "okay";
+
+	led@1 {
+		reg = <1>;
+		color = <LED_COLOR_ID_RED>;
+		function = LED_FUNCTION_STATUS;
+	};
+
+	led@2 {
+		reg = <2>;
+		color = <LED_COLOR_ID_GREEN>;
+		function = LED_FUNCTION_STATUS;
+	};
+
+	led@3 {
+		reg = <3>;
+		color = <LED_COLOR_ID_ORANGE>;
+		function = LED_FUNCTION_STATUS;
+	};
 };
 
 &q6afedai {

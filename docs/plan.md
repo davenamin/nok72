@@ -74,8 +74,8 @@ This is the largest unknown. Without it the screen cannot be switched off
 properly, which rules out normal use.
 
 1. Bypass the Iris chip. **Built**, untested.
-2. If the bypass fails, use Nokia's [short start-up list](iris.md). Not built,
-   but the 168 commands are known.
+2. If the bypass fails, use Nokia's [short start-up list](iris.md#the-backup-mode).
+   **Built** into the same driver, untested. It is switched on with one command.
 3. If that fails too, use the full list, which is much more work.
 4. If nothing works, stay on `safe`: slow drawing and a screen that stays on.
 
@@ -94,7 +94,7 @@ separately, so a fault in one does not hide behind another.
 | **Charging** | Driver for the PM660 charger. No second charger chip to handle. | **Built**, untested on the phone. Nokia's temperature limits needed a small driver change. | likely |
 | **Wi-Fi** | Driver and services. Firmware is on the phone. | **Built**, untested on the phone. The calibration file is made on the phone from its own data ([details](hardware.md#wi-fi-and-bluetooth)). | likely |
 | **Bluetooth** | Driver. Firmware is on the phone. | **Built**, untested on the phone | likely |
-| **Vibration, status LED, flashlight** | Drivers | Device tree entries, values known | very |
+| **Vibration, status LED, flashlight** | Drivers | **Built**, untested on the phone ([details](hardware.md#vibration-lights-and-flashlight)). Vibration needed a small driver change. | very |
 | **Headphones, earpiece, microphones** | Driver for the same sound chip | **Built**, untested on the phone ([details](hardware.md#sound)) | likely |
 | **Loudspeaker** | A simple amplifier switched on by gpio64, fed from the headphone output | **Built**, untested on the phone. There are two versions of the amplifier, which needed a small driver change. | likely |
 | **Video decoding** | Driver. Firmware is on the phone's `modem` partition, and Nura's firmware loader puts it where the driver looks. | Device tree entry | fair |
@@ -147,8 +147,10 @@ Without the phone, in this order:
 2. Battery level and charging (built)
 3. Wi-Fi and Bluetooth (built)
 4. Sound (built)
-5. Vibration, LED, flashlight
-6. The short start-up list as a backup for the display
+5. Vibration, LED, flashlight (built)
+6. The short start-up list as a backup for the display (built)
+7. Sensors: rotation, light, proximity, compass
+8. Cameras, the wide one first
 
 These go into the separate `tianma-full` and `hlt-full` builds, so `safe` stays
 as simple as possible for the first boot.

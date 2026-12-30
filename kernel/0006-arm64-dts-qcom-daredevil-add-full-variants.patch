@@ -1,14 +1,14 @@
 From: nok72 developers <nok72@example.invalid>
 Subject: [PATCH] arm64: dts: qcom: sdm660-nokia-daredevil: Add variants with more features
 
-Add the GPU, charging, sound, Wi-Fi and Bluetooth. Keep the variants that
-only have the display, to test it on its own.
+Add the GPU, charging, sound, vibration, lights, Wi-Fi and Bluetooth. Keep
+the variants that only have the display, to test it on its own.
 ---
  arch/arm64/boot/dts/qcom/Makefile                  |   4 +
- .../boot/dts/qcom/sdm660-nokia-daredevil-full.dtsi | 299 +++++++++++++++++++++
+ .../boot/dts/qcom/sdm660-nokia-daredevil-full.dtsi | 366 +++++++++++++++++++++
  .../dts/qcom/sdm660-nokia-daredevil-hlt-full.dts   |   7 +
  .../qcom/sdm660-nokia-daredevil-tianma-full.dts    |   7 +
- 4 files changed, 317 insertions(+)
+ 4 files changed, 384 insertions(+)
 
 diff --git a/arch/arm64/boot/dts/qcom/Makefile b/arch/arm64/boot/dts/qcom/Makefile
 index 2f5bf712b..77e0ca51d 100644
@@ -31,16 +31,17 @@ index 2f5bf712b..77e0ca51d 100644
  dtb-$(CONFIG_ARCH_QCOM)	+= sdm660-xiaomi-clover-plus.dtb
 diff --git a/arch/arm64/boot/dts/qcom/sdm660-nokia-daredevil-full.dtsi b/arch/arm64/boot/dts/qcom/sdm660-nokia-daredevil-full.dtsi
 new file mode 100644
-index 000000000..d90758265
+index 000000000..bd2a25736
 --- /dev/null
 +++ b/arch/arm64/boot/dts/qcom/sdm660-nokia-daredevil-full.dtsi
-@@ -0,0 +1,299 @@
+@@ -0,0 +1,366 @@
 +// SPDX-License-Identifier: BSD-3-Clause
 +/*
 + * Everything beyond a working screen on the Nokia 7.2. Kept apart so that the
 + * display can be tested without it.
 + */
 +
++#include <dt-bindings/leds/common.h>
 +#include <dt-bindings/sound/qcom,q6afe.h>
 +#include <dt-bindings/sound/qcom,q6asm.h>
 +
@@ -129,6 +130,24 @@ index 000000000..d90758265
 +	status = "okay";
 +};
 +
++/*
++ * The vendor driver keeps automatic tuning to the motor off for this phone,
++ * and always drives it at this rate.
++ */
++&pm660_haptics {
++	compatible = "qcom,pm660-haptics", "qcom,spmi-haptics";
++
++	qcom,actuator-type = <HAP_TYPE_LRA>;
++	qcom,brake-pattern = <0x3 0x3 0x0 0x0>;
++	qcom,current-limit-microamp = <800000>;
++	qcom,play-mode = <HAP_PLAY_DIRECT>;
++	qcom,vmax-microvolt = <3200000>;
++	qcom,wave-play-rate-us = <4255>;
++	qcom,wave-shape = <HAP_WAVE_SINE>;
++
++	status = "okay";
++};
++
 +&pm660_rradc {
 +	status = "okay";
 +};
@@ -147,6 +166,54 @@ index 000000000..d90758265
 +	qcom,micbias1-ext-cap;
 +
 +	status = "okay";
++};
++
++/*
++ * Both LEDs next to the camera together. The vendor allows up to 1 A for the
++ * flashlight and 3 A for the flash.
++ */
++&pm660l_flash {
++	status = "okay";
++
++	led-0 {
++		color = <LED_COLOR_ID_WHITE>;
++		function = LED_FUNCTION_FLASH;
++		flash-max-microamp = <1000000>;
++		flash-max-timeout-us = <1280000>;
++		led-max-microamp = <300000>;
++		led-sources = <1>, <2>;
++	};
++};
++
++/*
++ * These outputs are not combined, as it is not known which of them have an LED.
++ * The colors are the names in the vendor's device tree.
++ */
++&pm660l_lpg {
++	#address-cells = <1>;
++	#size-cells = <0>;
++
++	qcom,power-source = <1>;
++
++	status = "okay";
++
++	led@1 {
++		reg = <1>;
++		color = <LED_COLOR_ID_RED>;
++		function = LED_FUNCTION_STATUS;
++	};
++
++	led@2 {
++		reg = <2>;
++		color = <LED_COLOR_ID_GREEN>;
++		function = LED_FUNCTION_STATUS;
++	};
++
++	led@3 {
++		reg = <3>;
++		color = <LED_COLOR_ID_ORANGE>;
++		function = LED_FUNCTION_STATUS;
++	};
 +};
 +
 +&q6afedai {

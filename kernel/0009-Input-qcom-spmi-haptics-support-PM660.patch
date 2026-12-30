@@ -1,0 +1,325 @@
+From: nok72 developers <nok72@example.invalid>
+Subject: [PATCH] Input: qcom-spmi-haptics: Support the limits and brake of PM660
+
+PM660 has its auto resonance settings in other places than PMI8998. The vendor
+driver of the Nokia 7.2 keeps auto resonance off, so do that for PM660, set
+the PWM frequency that it needs, and let the brake pattern finish before
+switching the block off.
+
+Let boards set the highest voltage and the current limit of their actuator.
+Without this, any stronger vibration used 3.6 V.
+
+Fix some faults on the way: the lock was never set up, the brake pattern was
+read as bytes although it is documented as cells, and the voltage was written
+from a context that must not sleep.
+---
+ .../bindings/input/qcom,spmi-haptics.yaml          |  14 +++
+ drivers/input/misc/qcom-spmi-haptics.c             | 127 +++++++++++++++++----
+ 2 files changed, 116 insertions(+), 25 deletions(-)
+
+diff --git a/Documentation/devicetree/bindings/input/qcom,spmi-haptics.yaml b/Documentation/devicetree/bindings/input/qcom,spmi-haptics.yaml
+index 05037845f..8ffaba909 100644
+--- a/Documentation/devicetree/bindings/input/qcom,spmi-haptics.yaml
++++ b/Documentation/devicetree/bindings/input/qcom,spmi-haptics.yaml
+@@ -20,6 +20,7 @@ properties:
+   compatible:
+     items:
+       - enum:
++          - qcom,pm660-haptics
+           - qcom,pmi8998-haptics
+           - qcom,pmi8996-haptics
+           - qcom,pmi8941-haptics
+@@ -90,6 +91,19 @@ properties:
+     $ref: /schemas/types.yaml#/definitions/uint32-array
+     default: [0x3, 0x3, 0x2, 0x1]
+ 
++  qcom,vmax-microvolt:
++    description:
++      The highest voltage that the actuator may be driven with.
++    minimum: 116000
++    maximum: 3596000
++    default: 3596000
++
++  qcom,current-limit-microamp:
++    description:
++      The highest current that may flow through the actuator.
++    enum: [ 400000, 800000 ]
++    default: 400000
++
+ required:
+   - compatible
+   - reg
+diff --git a/drivers/input/misc/qcom-spmi-haptics.c b/drivers/input/misc/qcom-spmi-haptics.c
+index 8c16f3de7..2b532f311 100644
+--- a/drivers/input/misc/qcom-spmi-haptics.c
++++ b/drivers/input/misc/qcom-spmi-haptics.c
+@@ -10,6 +10,7 @@
+ #include <linux/bits.h>
+ #include <linux/bitfield.h>
+ #include <linux/errno.h>
++#include <linux/delay.h>
+ #include <linux/input.h>
+ #include <linux/interrupt.h>
+ #include <linux/kernel.h>
+@@ -23,6 +24,7 @@
+ #include <linux/slab.h>
+ #include <linux/time.h>
+ #include <linux/types.h>
++#include <linux/units.h>
+ 
+ 
+ #define HAP_STATUS_1_REG		0x0A
+@@ -86,6 +88,12 @@
+ #define HAP_RATE_CFG2_REG		0x55
+ #define HAP_RATE_CFG2_MASK		GENMASK(3, 0)
+ 
++#define HAP_INT_PWM_REG			0x56
++#define HAP_INT_PWM_MASK		GENMASK(1, 0)
++#define HAP_INT_PWM_505_KHZ		1
++
++#define HAP_PWM_CAP_REG			0x58
++
+ #define HAP_SC_CLR_REG			0x59
+ #define SC_CLR_BIT			BIT(0)
+ 
+@@ -133,6 +141,7 @@
+ #define NUM_WF_SET			4
+ #define HAP_WAVE_SAMP_SET_LEN		(HAP_WAVE_SAMP_LEN * NUM_WF_SET)
+ #define HAP_RATE_CFG_STEP_US		5
++#define HAP_BRAKE_CYCLES		4
+ 
+ #define SC_MAX_COUNT			5
+ #define SC_COUNT_RST_DELAY_US		1000000
+@@ -162,6 +171,8 @@ enum hap_play_control {
+  * @magnitude: The strength we should be playing at.
+  * @vmax: Max voltage to use when playing.
+  * @current_limit: The current limit for this hardware (400mA or 800mA).
++ * @vmax_limit: The highest voltage the actuator may get, in mV.
++ * @is_pm660: The PM660 version of the hardware, which differs in auto resonance.
+  * @play_wave_rate: The wave rate to use for this hardware.
+  * @wave_samp: The array of wave samples to write for buffer mode.
+  * @brake_pat: The pattern to apply when braking.
+@@ -187,6 +198,8 @@ struct spmi_haptics {
+ 	int magnitude;
+ 	u32 vmax;
+ 	u32 current_limit;
++	u32 vmax_limit;
++	bool is_pm660;
+ 	u32 play_wave_rate;
+ 
+ 	u32 wave_samp[HAP_WAVE_SAMP_SET_LEN];
+@@ -302,11 +315,12 @@ static int spmi_haptics_write_vmax(struct spmi_haptics *haptics)
+ 	u8 val = 0;
+ 	u32 vmax_mv = haptics->vmax;
+ 
+-	vmax_mv = clamp_t(u32, vmax_mv, HAP_VMAX_MIN_MV, HAP_VMAX_MAX_MV);
++	vmax_mv = clamp_t(u32, vmax_mv, HAP_VMAX_MIN_MV, haptics->vmax_limit);
+ 
+ 	dev_dbg(haptics->dev, "Setting vmax to: %d", vmax_mv);
+ 
+-	val = DIV_ROUND_CLOSEST(vmax_mv, HAP_VMAX_MIN_MV);
++	/* Round down, to never exceed the limit */
++	val = vmax_mv / HAP_VMAX_MIN_MV;
+ 	val = FIELD_PREP(HAP_VMAX_MASK, val);
+ 
+ 	// TODO: pm660 can enable overdrive here
+@@ -370,6 +384,15 @@ static int spmi_haptics_set_auto_res(struct spmi_haptics *haptics, bool enable)
+ 	if (haptics->actuator_type != HAP_TYPE_LRA)
+ 		return 0;
+ 
++	/*
++	 * PM660 has the enable bit in another register. Auto resonance is not
++	 * supported there, so keep it off and drive at the given rate.
++	 */
++	if (haptics->is_pm660)
++		return spmi_haptics_write_masked(haptics,
++						 haptics->base + HAP_AUTO_RES_CTRL_REG,
++						 AUTO_RES_EN_BIT, 0);
++
+ 	val = enable ? AUTO_RES_EN_BIT : 0;
+ 
+ 	return spmi_haptics_write_masked(haptics, haptics->base + HAP_TEST2_REG,
+@@ -516,6 +539,47 @@ static irqreturn_t spmi_haptics_sc_irq_handler(int irq, void *data)
+ }
+ 
+ 
++/*
++ * Configure auto resonance
++ * see spmi_haptics_lra_auto_res_config downstream
++ * This is greatly simplified.
++ */
++static int spmi_haptics_init_auto_res(struct spmi_haptics *haptics)
++{
++	u8 val, mask;
++
++	val = FIELD_PREP(LRA_RES_CAL_MASK, ilog2(32 / HAP_RES_CAL_PERIOD_MIN)) |
++	      FIELD_PREP(LRA_AUTO_RES_MODE_MASK, HAP_AUTO_RES_ZXD_EOP) |
++	      FIELD_PREP(LRA_HIGH_Z_MASK, 1);
++
++	mask = LRA_AUTO_RES_MODE_MASK | LRA_HIGH_Z_MASK | LRA_RES_CAL_MASK;
++
++	return spmi_haptics_write_masked(haptics, haptics->base + HAP_LRA_AUTO_RES_REG,
++					 mask, val);
++}
++
++/*
++ * PM660 has another layout of the auto resonance register, which does not
++ * matter as auto resonance stays off. Its PWM frequency must be at least
++ * 505 kHz.
++ */
++static int spmi_haptics_init_pm660(struct spmi_haptics *haptics)
++{
++	int ret;
++
++	ret = spmi_haptics_set_auto_res(haptics, false);
++	if (ret < 0)
++		return ret;
++
++	ret = spmi_haptics_write_masked(haptics, haptics->base + HAP_INT_PWM_REG,
++					HAP_INT_PWM_MASK, HAP_INT_PWM_505_KHZ);
++	if (ret < 0)
++		return ret;
++
++	return spmi_haptics_write_masked(haptics, haptics->base + HAP_PWM_CAP_REG,
++					 HAP_INT_PWM_MASK, HAP_INT_PWM_505_KHZ);
++}
++
+ /**
+  * spmi_haptics_init() - Initialise haptics hardware for use
+  * @haptics: haptics device
+@@ -524,7 +588,7 @@ static irqreturn_t spmi_haptics_sc_irq_handler(int irq, void *data)
+ static int spmi_haptics_init(struct spmi_haptics *haptics)
+ {
+ 	int ret;
+-	u8 val, mask;
++	u8 val;
+ 	u16 play_rate;
+ 
+ 	ret = spmi_haptics_write_masked(haptics, haptics->base + HAP_CFG1_REG,
+@@ -532,19 +596,10 @@ static int spmi_haptics_init(struct spmi_haptics *haptics)
+ 	if (ret < 0)
+ 		return ret;
+ 
+-	/*
+-	 * Configure auto resonance
+-	 * see spmi_haptics_lra_auto_res_config downstream
+-	 * This is greatly simplified.
+-	 */
+-	val = FIELD_PREP(LRA_RES_CAL_MASK, ilog2(32 / HAP_RES_CAL_PERIOD_MIN)) |
+-	      FIELD_PREP(LRA_AUTO_RES_MODE_MASK, HAP_AUTO_RES_ZXD_EOP) |
+-	      FIELD_PREP(LRA_HIGH_Z_MASK, 1);
+-
+-	mask = LRA_AUTO_RES_MODE_MASK | LRA_HIGH_Z_MASK | LRA_RES_CAL_MASK;
+-
+-	ret = spmi_haptics_write_masked(haptics, haptics->base + HAP_LRA_AUTO_RES_REG,
+-			mask, val);
++	ret = haptics->is_pm660 ? spmi_haptics_init_pm660(haptics) :
++				  spmi_haptics_init_auto_res(haptics);
++	if (ret < 0)
++		return ret;
+ 
+ 	/* Configure the PLAY MODE register */
+ 	ret = spmi_haptics_write_play_mode(haptics);
+@@ -561,8 +616,9 @@ static int spmi_haptics_init(struct spmi_haptics *haptics)
+ 		return ret;
+ 
+ 	// Configure the debounce for short-circuit detection.
++	val = haptics->is_pm660 ? ilog2(HAP_DEF_SC_DEB_CYCLES / 8) + 1 : HAP_SC_DEB_CYCLES_MAX;
+ 	ret = spmi_haptics_write_masked(haptics, haptics->base + HAP_SC_DEB_REG,
+-			HAP_SC_DEB_MASK, HAP_SC_DEB_CYCLES_MAX);
++			HAP_SC_DEB_MASK, val);
+ 	if (ret < 0)
+ 		return ret;
+ 
+@@ -687,6 +743,10 @@ static int spmi_haptics_disable(struct spmi_haptics *haptics)
+ 		goto out;
+ 	}
+ 
++	/* Give the brake pattern time to stop the actuator */
++	if (haptics->is_pm660)
++		fsleep(HAP_BRAKE_CYCLES * haptics->play_wave_rate);
++
+ 	ret = spmi_haptics_module_enable(haptics, false);
+ 	if (ret < 0) {
+ 		dev_err(haptics->dev, "Error disabling module, ret=%d\n", ret);
+@@ -711,10 +771,13 @@ static void spmi_haptics_work(struct work_struct *work)
+ 	enable = atomic_read(&haptics->active);
+ 	dev_dbg(haptics->dev, "%s: state: %d\n", __func__, enable);
+ 
+-	if (enable)
+-		ret = spmi_haptics_enable(haptics);
+-	else
++	if (enable) {
++		ret = spmi_haptics_write_vmax(haptics);
++		if (ret >= 0)
++			ret = spmi_haptics_enable(haptics);
++	} else {
+ 		ret = spmi_haptics_disable(haptics);
++	}
+ 	if (ret < 0)
+ 		dev_err(haptics->dev, "Error setting haptics, ret=%d", ret);
+ }
+@@ -767,8 +830,6 @@ static int spmi_haptics_play_effect(struct input_dev *dev, void *data,
+ 	dev_dbg(haptics->dev, "%s: magnitude: %d, vmax: %d", __func__,
+ 		haptics->magnitude, haptics->vmax);
+ 
+-	spmi_haptics_write_vmax(haptics);
+-
+ end:
+ 	schedule_work(&haptics->work);
+ 
+@@ -780,6 +841,7 @@ static int spmi_haptics_probe(struct platform_device *pdev)
+ 	struct spmi_haptics *haptics;
+ 	struct device_node *node;
+ 	struct input_dev *input_dev;
++	u32 brake_pat[HAP_BRAKE_PAT_LEN];
+ 	int ret;
+ 	u32 val;
+ 	int i;
+@@ -795,6 +857,9 @@ static int spmi_haptics_probe(struct platform_device *pdev)
+ 	node = pdev->dev.of_node;
+ 
+ 	haptics->dev = &pdev->dev;
++	haptics->is_pm660 = of_device_is_compatible(node, "qcom,pm660-haptics");
++	mutex_init(&haptics->play_lock);
++	INIT_WORK(&haptics->work, spmi_haptics_work);
+ 
+ 	ret = of_property_read_u32(node, "reg", &haptics->base);
+ 	if (ret < 0) {
+@@ -867,13 +932,26 @@ static int spmi_haptics_probe(struct platform_device *pdev)
+ 	haptics->brake_pat[2] = 0x2;
+ 	haptics->brake_pat[3] = 0x1;
+ 
+-	ret = of_property_read_u8_array(node, "qcom,brake-pattern", haptics->brake_pat, 4);
+-	if (ret < 0 && ret != -EINVAL) {
++	ret = of_property_read_u32_array(node, "qcom,brake-pattern", brake_pat,
++					 HAP_BRAKE_PAT_LEN);
++	if (!ret) {
++		for (i = 0; i < HAP_BRAKE_PAT_LEN; i++)
++			haptics->brake_pat[i] = brake_pat[i];
++	} else if (ret != -EINVAL) {
+ 		dev_err(&pdev->dev, "qcom,brake-pattern is invalid, ret = %d\n", ret);
+ 		goto register_fail;
+ 	}
+ 
+ 	haptics->current_limit = HAP_ILIM_400_MA;
++	ret = of_property_read_u32(node, "qcom,current-limit-microamp", &val);
++	if (!ret && val >= 800 * (MICRO / MILLI))
++		haptics->current_limit = HAP_ILIM_800_MA;
++
++	haptics->vmax_limit = HAP_VMAX_MAX_MV;
++	ret = of_property_read_u32(node, "qcom,vmax-microvolt", &val);
++	if (!ret)
++		haptics->vmax_limit = clamp_t(u32, val / (MICRO / MILLI),
++					      HAP_VMAX_MIN_MV, HAP_VMAX_MAX_MV);
+ 
+ 	for (i = 0; i < HAP_WAVE_SAMP_LEN; i++)
+ 		haptics->wave_samp[i] = HAP_WF_SAMP_MAX;
+@@ -891,7 +969,6 @@ static int spmi_haptics_probe(struct platform_device *pdev)
+ 	if (!input_dev)
+ 		return -ENOMEM;
+ 
+-	INIT_WORK(&haptics->work, spmi_haptics_work);
+ 	haptics->haptics_input_dev = input_dev;
+ 
+ 	input_dev->name = "spmi_haptics";
