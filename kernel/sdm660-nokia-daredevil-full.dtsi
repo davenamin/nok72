@@ -15,8 +15,8 @@
 	 *
 	 * The maker also allows 2 A into the battery. That is not given here,
 	 * as the charger driver would take it as the limit for wall chargers in
-	 * place of its own 1.5 A, and nothing lowers it yet when the phone gets
-	 * warm. The driver limits the battery current to 1.95 A by itself.
+	 * place of its own 1.5 A. The driver limits the battery current to
+	 * 1.95 A by itself.
 	 */
 	battery: battery {
 		compatible = "simple-battery";
@@ -143,6 +143,75 @@
 
 		pinctrl-0 = <&cam_wide_vio_en>;
 		pinctrl-names = "default";
+	};
+
+	/* At the crystal of the main clock */
+	xo_thermal: xo-thermal-sensor {
+		compatible = "generic-adc-thermal";
+		#thermal-sensor-cells = <0>;
+		io-channels = <&pm660_adc ADC5_XO_THERM_100K_PU>;
+		io-channel-names = "sensor-channel";
+	};
+
+	thermal-zones {
+		/*
+		 * Charge slower in steps as the phone gets warm, and not at all
+		 * from 50 degrees on. The steps are the vendor's.
+		 */
+		xo-thermal {
+			polling-delay-passive = <2000>;
+			polling-delay = <10000>;
+
+			thermal-sensors = <&xo_thermal>;
+
+			trips {
+				xo_warm0: xo-warm0 {
+					temperature = <42000>;
+					hysteresis = <2000>;
+					type = "passive";
+				};
+
+				xo_warm1: xo-warm1 {
+					temperature = <45000>;
+					hysteresis = <2000>;
+					type = "passive";
+				};
+
+				xo_warm2: xo-warm2 {
+					temperature = <48000>;
+					hysteresis = <3000>;
+					type = "passive";
+				};
+
+				xo_warm3: xo-warm3 {
+					temperature = <50000>;
+					hysteresis = <2000>;
+					type = "passive";
+				};
+			};
+
+			cooling-maps {
+				map0 {
+					trip = <&xo_warm0>;
+					cooling-device = <&pm660_charger 2 2>;
+				};
+
+				map1 {
+					trip = <&xo_warm1>;
+					cooling-device = <&pm660_charger 3 3>;
+				};
+
+				map2 {
+					trip = <&xo_warm2>;
+					cooling-device = <&pm660_charger 4 4>;
+				};
+
+				map3 {
+					trip = <&xo_warm3>;
+					cooling-device = <&pm660_charger 5 5>;
+				};
+			};
+		};
 	};
 };
 
@@ -328,6 +397,11 @@
 
 &pm660_charger {
 	monitored-battery = <&battery>;
+
+	/* Used by xo-thermal */
+	qcom,thermal-mitigation-microamp = <1700000>, <1400000>, <1100000>,
+					   <800000>;
+	#cooling-cells = <2>;
 
 	status = "okay";
 };
@@ -713,6 +787,13 @@
 			function = "gpio";
 		};
 	};
+};
+
+/* The loader service links the phone's own firmware to this name */
+&venus {
+	firmware-name = "qcom/venus-4.4/venus.mdt";
+
+	status = "okay";
 };
 
 &wifi {

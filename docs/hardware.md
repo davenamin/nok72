@@ -203,6 +203,17 @@ Things to know:
   drawing errors on these GPUs.
 - To rule the GPU out when looking for a fault, use the variant without `-full`.
 
+### Video
+
+The chip has a separate part for video ("Venus"). The driver is in Nura's kernel and
+knows this chip, so the `-full` device trees only switch it on. It offers H.264,
+H.265, VP8, VP9 and some older formats, depending on what the firmware reports.
+
+The firmware has to be the one signed for this phone, from its `modem` partition.
+With Nokia's files in `stock/`, Nura's `msm-firmware-loader` puts it where the driver
+looks. It needs 5 MB of the 8 MB set aside. Whether the phone's secure area accepts
+it, and whether videos play, needs the phone.
+
 ## Battery and charging
 
 The PM660 power chip holds both the charger and the battery gauge. Nokia's device
@@ -225,17 +236,24 @@ both parts.
   whatever the chip or bootloader left there. Patch 0007 writes them. The chip
   is built to act on them by itself, without Linux. How much it reduces charging
   between the two limits is left as the chip has it, as in Nokia's driver.
-- **Wall chargers.** Nokia lowers the current in steps when the main board gets
-  warm. Nothing does that here yet, so the lower 1.5 A is kept on purpose. A full
-  charge will take longer than in Android. Nokia's steps, measured at the
-  `xo_therm` sensor:
+- **When the phone gets warm.** The current goes down in Nokia's steps, measured at
+  the `xo_therm` sensor on the main board:
 
-  | From | Current into the battery |
-  |---|---|
-  | 42 °C | 1.4 A |
-  | 45 °C | 1.1 A |
-  | 48 °C | 0.8 A |
-  | 50 °C | none |
+  | From | Until below | Current into the battery |
+  |---|---|---|
+  | 42 °C | 40 °C | 1.4 A |
+  | 45 °C | 43 °C | 1.1 A |
+  | 48 °C | 45 °C | 0.8 A |
+  | 50 °C | 48 °C | none, but the charger still runs the phone |
+
+  In Android a program does this. Here it is the kernel, with patch 0023 and the
+  rules in the `-full` device tree. It looks every 10 seconds, and every 2 seconds
+  while warm. The kernel converts the sensor's values with the same table as
+  Nokia's. If the sensor cannot be read, the last step stays. While the phone
+  sleeps nothing changes the step, and only the charger chip's own battery
+  temperature limits act.
+- **Wall chargers.** The lower 1.5 A stays until the steps above have worked on a
+  phone. A full charge will take longer than in Android.
 - **Battery level.** The gauge needs a description of the battery, which Android
   and possibly the bootloader load into it. It stays there as long as the battery
   has some charge. If the percentage is wrong after the battery was completely
@@ -249,10 +267,16 @@ every write. Starting from registers that were all 0x00 and all 0xff, the driver
 wrote the values above. A wall charger, a computer port, a full battery, a hot
 battery and too high a voltage were reported correctly. Nonsense temperature
 limits are refused, and phones without limits in their device tree are not
-affected. The simulation cannot show how the real chip reacts.
+affected.
+
+The steps for a warm phone were tested the same way, with the rules from the real
+device tree and a simulated sensor. Every step came and went at the temperatures in
+the table, and charging stopped and started again. It also held when the
+temperature jumped, the sensor failed, the driver was reloaded while hot, or the
+user had switched charging off. The simulation cannot show how the real chip reacts.
 
 Sources: the `qcom,qpnp-smb2`, `qpnp,fg` and `qcom,battery-data` nodes in the
-phone's device tree, and `qpnp-smb2.c` and `qpnp-fg-gen3.c` in [HMD's kernel
+phone's device tree, `thermal-engine.conf` in `stock/vendor/etc`, and `qpnp-smb2.c` and `qpnp-fg-gen3.c` in [HMD's kernel
 source](https://github.com/HMD-OSS-Archive/android_kernel_nokia_7.2).
 
 ## Sound

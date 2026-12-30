@@ -18,7 +18,7 @@ there is unknown.
 | `kernel/0003-*.patch` | Driver for the FocalTech touch controller |
 | `kernel/0004-*.patch` | Driver for both display panels |
 | `kernel/0005-*.patch` | The device trees with native display |
-| `kernel/0006-*.patch` | The `-full` device trees, which add graphics acceleration, charging, sound, vibration, lights, cameras, Wi-Fi and Bluetooth |
+| `kernel/0006-*.patch` | The `-full` device trees, which add graphics acceleration, charging, sound, vibration, lights, cameras, video decoding, Wi-Fi and Bluetooth |
 | `kernel/0007-*.patch` | Makes the battery gauge driver set the temperature limits for charging |
 | `kernel/0008-*.patch` | Lets the speaker amplifier driver handle both amplifiers that Nokia used |
 | `kernel/0009-*.patch` | Makes the vibration driver work with this phone's power chip, within Nokia's limits |
@@ -29,6 +29,7 @@ there is unknown.
 | `kernel/0020-*.patch` | Repairs the driver for the wide camera and adds its full resolution |
 | `kernel/0021-*.patch` | Driver for the main and front cameras |
 | `kernel/0022-*.patch` | Support for the motor that focuses the main camera |
+| `kernel/0023-*.patch` | Charges slower in steps when the phone gets warm |
 | `tools/get-touch-firmware.py` | Extracts the touch firmware from HMD's source again |
 | `pmaports/device-nokia-daredevil/` | Nura device package |
 | `pmaports/firmware-nokia-daredevil/` | Touch firmware package |
@@ -194,6 +195,19 @@ charge.** Any USB cable charges it, also the one to the computer.
    done | tee ~/charge.log
    ```
 
+   The charging current goes down in steps when the phone gets warm, and charging
+   pauses from 50 °C. To see that, compare the temperature, in thousandths of a
+   degree, with the step (0 is full speed, 5 is off):
+
+   ```sh
+   for d in /sys/class/thermal/*; do
+     case "$(cat $d/type)" in
+       xo-thermal) echo "temperature $(cat $d/temp)" ;;
+       pm660-charger) echo "step $(cat $d/cur_state)" ;;
+     esac
+   done
+   ```
+
    Feel the phone every few minutes. Unplug it if it gets hot rather than warm,
    if `temp` passes 450 or if `voltage_now` passes 4420000. At the end `status`
    should turn to `Full` and the current should drop to almost nothing.
@@ -294,6 +308,17 @@ sudo dmesg | grep -iE 'sns|smgr'
 The compass and gyroscope only show up in the second command. Nura's program does
 not turn the raw compass values into a direction. More in the
 [hardware notes](docs/hardware.md#sensors).
+
+## Video
+
+The `-full` variants use the phone's video chip, so that playing videos needs less
+power. Not tested on a phone yet. To check it with any H.264 video file:
+
+```sh
+sudo apk add ffmpeg
+sudo dmesg | grep -i venus                       # should show no errors
+ffmpeg -c:v h264_v4l2m2m -i video.mp4 -f null -  # should reach the end
+```
 
 ## Cameras
 

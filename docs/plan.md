@@ -91,13 +91,13 @@ separately, so a fault in one does not hide behind another.
 |---|---|---|---|
 | **Graphics (GPU)** | Kernel and Mesa support, used by all sister phones. Firmware is on the phone's `vendor` partition and in a Nura package. | **Built**, untested on the phone ([details](hardware.md#graphics)) | very |
 | **Battery level** | Driver for the PM660 gauge | **Built**, untested on the phone ([details](hardware.md#battery-and-charging)) | very |
-| **Charging** | Driver for the PM660 charger. No second charger chip to handle. | **Built**, untested on the phone. Nokia's temperature limits needed a small driver change. | likely |
+| **Charging** | Driver for the PM660 charger. No second charger chip to handle. | **Built**, untested on the phone. Nokia's temperature limits and charging steps needed small driver changes. | likely |
 | **Wi-Fi** | Driver and services. Firmware is on the phone. | **Built**, untested on the phone. The calibration file is made on the phone from its own data ([details](hardware.md#wi-fi-and-bluetooth)). | likely |
 | **Bluetooth** | Driver. Firmware is on the phone. | **Built**, untested on the phone | likely |
 | **Vibration, status LED, flashlight** | Drivers | **Built**, untested on the phone ([details](hardware.md#vibration-lights-and-flashlight)). Vibration needed a small driver change. | very |
 | **Headphones, earpiece, microphones** | Driver for the same sound chip | **Built**, untested on the phone ([details](hardware.md#sound)) | likely |
 | **Loudspeaker** | A simple amplifier switched on by gpio64, fed from the headphone output | **Built**, untested on the phone. There are two versions of the amplifier, which needed a small driver change. | likely |
-| **Video decoding** | Driver. Firmware is on the phone's `modem` partition, and Nura's firmware loader puts it where the driver looks. | Device tree entry | fair |
+| **Video decoding** | Driver. Firmware is on the phone's `modem` partition, and Nura's firmware loader puts it where the driver looks. | **Built**, untested on the phone ([details](hardware.md#video)) | fair |
 
 **Charging is a safety matter.** The limits must be Nokia's, and the first charge
 must be watched as described in the [README](../README.md#battery-and-charging).
@@ -151,6 +151,8 @@ Without the phone, in this order:
 6. The short start-up list as a backup for the display (built)
 7. Sensors: rotation, light, proximity (built)
 8. Cameras: main, front and wide (built)
+9. Slower charging when warm (built)
+10. Video decoding (built)
 
 These go into the separate `tianma-full` and `hlt-full` builds, so `safe` stays
 as simple as possible for the first boot.
