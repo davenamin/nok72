@@ -114,7 +114,7 @@ only asks that the packages build with a recent kernel and that the phone boots.
 |---|---|---|
 | **SMS and network** | The modem starts on sister phones. SMS is [reported working](https://github.com/cherniy-exe/sdm660-modem) on a Redmi Note 7 with this kernel version. | fair |
 | **Mobile data** | Needs the IPA v2 driver, which is not in Nura's kernel. The newest version is dated 28 December 2026 and targets kernel 7.4. The same report has data working after extra fixes. | fair, improving |
-| **Sensors** | They sit behind the audio processor. The kernel has a driver for this older kind of sensor service, and Nura's firmware loader already passes on the phone's `sns.reg`. The Redmi Note 7 has a working accelerometer. | fair |
+| **Sensors** | They sit behind the audio processor. Rotation, light and proximity are built and [tested with a stand-in](hardware.md#sensors) for that processor. The Redmi Note 7 has a working accelerometer. The compass gives raw values only. | fair |
 | **USB-C accessories (OTG)** | Work in progress on a branch for PM660. Until then the phone only acts as a device. | fair |
 | **NFC** | Mainline has a driver for a close relative (`s3fwrn5`). Ours is an S3NRN82, with its own firmware file. | uncertain |
 
@@ -149,7 +149,7 @@ Without the phone, in this order:
 4. Sound (built)
 5. Vibration, LED, flashlight (built)
 6. The short start-up list as a backup for the display (built)
-7. Sensors: rotation, light, proximity, compass
+7. Sensors: rotation, light, proximity (built)
 8. Cameras, the wide one first
 
 These go into the separate `tianma-full` and `hlt-full` builds, so `safe` stays

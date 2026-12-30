@@ -22,6 +22,8 @@ there is unknown.
 | `kernel/0007-*.patch` | Makes the battery gauge driver set the temperature limits for charging |
 | `kernel/0008-*.patch` | Lets the speaker amplifier driver handle both amplifiers that Nokia used |
 | `kernel/0009-*.patch` | Makes the vibration driver work with this phone's power chip, within Nokia's limits |
+| `kernel/0010-*.patch` | Hands the phone's complete sensor settings to the sensor processor |
+| `kernel/0011-*.patch` | Adds the light sensor, and lets Nura read light and proximity |
 | `tools/get-touch-firmware.py` | Extracts the touch firmware from HMD's source again |
 | `pmaports/device-nokia-daredevil/` | Nura device package |
 | `pmaports/firmware-nokia-daredevil/` | Touch firmware package |
@@ -42,9 +44,9 @@ there is unknown.
 Screen, internal storage, microSD, buttons, USB networking to a computer, and
 touch on one of the two panel versions.
 
-Graphics acceleration, battery level, charging, sound, Wi-Fi and Bluetooth are in
-the separate `-full` choices. Left off for now: calls and mobile data, cameras,
-sensors, NFC and fingerprint.
+Graphics acceleration, battery level, charging, sound, sensors, Wi-Fi and
+Bluetooth are in the separate `-full` choices. Left off for now: calls and mobile
+data, cameras, NFC and fingerprint.
 
 **Without `-full`, Linux does not manage charging.** Charge in LineageOS then.
 
@@ -265,6 +267,28 @@ sudo fftest /dev/input/eventN
 Please note which of the status lights really light up, and where. Stop the
 vibration if it rattles or gets loud. More in the
 [hardware notes](docs/hardware.md#vibration-lights-and-flashlight).
+
+## Sensors
+
+Rotation, light and proximity (near the ear) are in the `-full` variants, and have
+not run on a phone yet. Nura's own sensor program uses them, so the screen should
+turn and dim by itself where the interface supports it. To look at the values:
+
+```sh
+monitor-sensor     # turn the phone, cover the top edge, shine a light at it
+```
+
+If it lists no sensors, these show how far it got:
+
+```sh
+ls -lL /run/msm-firmware-loader/target/qcom/sensors/sns.reg   # settings from the phone
+cat /sys/bus/iio/devices/*/name                               # sensors the kernel found
+sudo dmesg | grep -iE 'sns|smgr'
+```
+
+The compass and gyroscope only show up in the second command. Nura's program does
+not turn the raw compass values into a direction. More in the
+[hardware notes](docs/hardware.md#sensors).
 
 ## Wi-Fi and Bluetooth
 

@@ -23,6 +23,7 @@ The image holds two trees, SDM660 and SDM636. The SDM660 one applies here.
 | Touch control | IRQ gpio67, reset gpio66, 1.8 V from L11A | |
 | Vibration | motor (LRA) on the PM660 | yes, [in the `-full` variants](#vibration-lights-and-flashlight) |
 | Lights | flashlight and status LED on the PM660L | yes, same |
+| Rotation, light, proximity, compass | behind the audio processor, which hides the chip names | yes, [in the `-full` variants](#sensors) |
 | NFC | `sec-nfc` on I2C `c1b6000`, address 0x27 | `s3fwrn5` likely |
 | SAR sensor | `abov_sar` on I2C `c1b7000`, address 0x20 | not checked |
 | Fingerprint | Sunwave, Silead or CDFinger; IRQ gpio72, reset gpio20 | no |
@@ -342,6 +343,39 @@ switches its own output, and everything is off again afterwards.
 Sources: the `qcom,haptics`, `qcom,leds` and `qcom,pwms` nodes in the phone's device
 tree, and `qpnp-haptic.c` in [HMD's kernel
 source](https://github.com/HMD-OSS-Archive/android_kernel_nokia_7.2).
+
+## Sensors
+
+The sensors are wired to the audio processor (ADSP), not to Linux. Its firmware has
+drivers for many chips and finds out itself which ones are there. Linux only has to
+do two things:
+
+- **Hand over the settings.** The firmware asks for them in numbered groups. They
+  come from `sensors/sns.reg` on the phone's `persist` partition, which includes the
+  factory calibration, so [back that up](backup.md). Nokia's program `sensors.qti`
+  knows 99 groups. The kernel lacked two (3330 and 3331), and cut two others (20 and
+  2980) short at 58 instead of 126 bytes. Patch 0010 fixes this for this phone.
+- **Ask for values.** The kernel supported rotation, gyroscope, compass and pressure,
+  but ignored the light sensor, and Nura's sensor program could not read proximity.
+  Patch 0011 adds both.
+
+| Value | Format |
+|---|---|
+| Light | lux × 65536 |
+| Proximity | 65536 if something is near, 0 if not |
+| Rotation | m/s² × 65536 on each axis |
+
+The first two come from Nokia's own `sensors.ssc.so`. While nothing reads them, the
+sensors are off.
+
+Tested in an emulator with a stand-in for the audio processor and Nura's real
+`iio-sensor-proxy`: all 99 groups arrive complete, turning, light and near/far reach
+the program, the sensors switch off afterwards, and they return if the audio
+processor restarts.
+
+Not known without the phone: which chips it has, whether its axes match the screen
+(if the picture turns the wrong way, that is a small setting), and whether the
+firmware wants to write settings back, which the kernel does not support.
 
 ## Wi-Fi and Bluetooth
 

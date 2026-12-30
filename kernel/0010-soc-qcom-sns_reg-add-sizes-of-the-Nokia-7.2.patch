@@ -1,0 +1,93 @@
+From: nok72 developers <nok72@example.invalid>
+Subject: [PATCH] soc: qcom: sns_reg: Serve all groups that the Nokia 7.2 has
+
+The registry daemon of the Nokia 7.2 has two groups that are missing here, and
+returns 0x7e bytes for groups 20 and 2980. Use that size on this phone only, as
+this was not compared on others.
+
+Also accept a group that ends exactly at the end of the file.
+---
+ drivers/soc/qcom/qcom_sns_reg.c | 35 +++++++++++++++++++++++++++++------
+ 1 file changed, 29 insertions(+), 6 deletions(-)
+
+diff --git a/drivers/soc/qcom/qcom_sns_reg.c b/drivers/soc/qcom/qcom_sns_reg.c
+index c5c4f9c17..2205d179c 100644
+--- a/drivers/soc/qcom/qcom_sns_reg.c
++++ b/drivers/soc/qcom/qcom_sns_reg.c
+@@ -109,7 +109,7 @@ struct qmi_elem_info sns_reg_group_resp_ei[] = {
+  static const struct group_map_entry group_map[] = {
+ 	{ 0, 0x0000, 0x018 },
+ 	{ 10, 0x0800, 0x018 },
+-	{ 20, 0x3000, 0x3a }, // FIXME or size=0x7e for some?
++	{ 20, 0x3000, 0x3a }, /* see group_size() */
+ 	{ 50, 0x0900, 0x005 },
+ 	{ 1000, 0x0a00, 0x003 },
+ 	{ 1001, 0x0b00, 0x003 },
+@@ -162,7 +162,7 @@ struct qmi_elem_info sns_reg_group_resp_ei[] = {
+ 	{ 2960, 0x2800, 0x004 },
+ 	{ 2970, 0x2900, 0x08f },
+ 	{ 2971, 0x2b00, 0x016 },
+-	{ 2980, 0x2a00, 0x3a },  // FIXME or size=0x7e for some?
++	{ 2980, 0x2a00, 0x3a }, /* see group_size() */
+ 	{ 2990, 0x2c00, 0x020 },
+ 	{ 3000, 0x2e00, 0x100 },
+ 	{ 3010, 0x3100, 0x100 },
+@@ -203,6 +203,8 @@ struct qmi_elem_info sns_reg_group_resp_ei[] = {
+ 	{ 3327, 0x5d00, 0x00e },
+ 	{ 3328, 0x5e00, 0x00e },
+ 	{ 3329, 0x5f00, 0x00e },
++	{ 3330, 0x6200, 0x0e9 },
++	{ 3331, 0x6300, 0x07c },
+ 	{ 3400, 0x6100, 0x01c },
+ 	{ /* sentinel */}
+ };
+@@ -218,6 +220,26 @@ static const struct group_map_entry *group_map_entry_by_id(short gid)
+ 	return NULL;
+ }
+ 
++/*
++ * These two groups are larger in the registry daemon of the Nokia 7.2. Other
++ * phones with an SDM660 may need this too, but that has not been checked.
++ */
++static size_t group_size(const struct group_map_entry *group)
++{
++	static const char *const large_groups[] = {
++		"nokia,daredevil",
++		"nokia,daredevil-hlt",
++		"nokia,daredevil-tianma",
++		NULL
++	};
++
++	if ((group->group_id == 20 || group->group_id == 2980) &&
++	    of_machine_compatible_match(large_groups))
++		return 0x7e;
++
++	return group->size;
++}
++
+ enum sns_reg_target_rproc {
+ 	NOT_SUPPORTED,
+ 	RPROC_ADSP,
+@@ -341,17 +363,18 @@ static void qcom_sns_reg_get_group_req_handler(
+ 		 */
+ 		sns_reg_warn("got request for unmapped group id=%u", req->id);
+ 	} else {
++		size_t size = group_size(group);
++
+ 		/* bounds check */
+ 		if (!__qcom_sns_reg_data->fw
+-			|| group->offset >= __qcom_sns_reg_data->fw->size
+-			|| (group->offset + group->size) >= __qcom_sns_reg_data->fw->size)
++			|| group->offset + size > __qcom_sns_reg_data->fw->size)
+ 		{
+ 			sns_reg_err("no firmware or it is buggy!\n");
+ 		} else {
+ 			/* Success, fill in the response struct fields */
+ 			rsp->result = QMI_RESULT_SUCCESS_V01;
+-			rsp->data_len = group->size;
+-			memcpy(&rsp->data, __qcom_sns_reg_data->fw->data + group->offset, group->size);
++			rsp->data_len = size;
++			memcpy(&rsp->data, __qcom_sns_reg_data->fw->data + group->offset, size);
+ 		}
+ 	}
+ 
